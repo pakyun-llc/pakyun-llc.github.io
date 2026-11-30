@@ -530,9 +530,9 @@
     c.restore();
   }
   function drawBg() {
-    sx(bg); var boilBg = (st === 'BOIL' || (st === 'RESULT' && boil)) && boil && boil.shown, s = bgS(), b = st === 'TITLE' || (st === 'CARD' && cardEnd) ? 'shop' : PREP && mini && STG[S].kind === 'prep' ? (mini.kind === 'crank' ? 'pork' : 'kitchen') : STG[S].bg, kit = b !== 'shop';
+    sx(bg); var boilBg = (st === 'BOIL' || (st === 'RESULT' && boil)) && boil && boil.shown, s = bgS(), b = st === 'TITLE' || (st === 'CARD' && cardEnd) ? 'shop' : PREP && mini && STG[S].kind === 'prep' ? (mini.kind === 'crank' ? 'pork' : 'kitchen') : (task && task.bg) || STG[S].bg, kit = b !== 'shop';
     bg.fillStyle = '#2c160e'; bg.fillRect(0, 0, W, H);
-    bg.drawImage(boilBg ? img.wok_boil : ({ shop: [img.shop, img.shop_noren, img.shop_lantern][SHOP.look] || img.shop, kitchen: img.kitchen, plate: img.bg_plate, stool: img.bg_stool, front: img.bg_front, shumai: img.bg_shumai, noodle: img.bg_noodle, pork: img.bg_pork })[b], bgX(), 0, BGI.w * s, H);   // 二品目から = 奥の厨房(同じ大きさ・構図の写真。四品目 = せいろ・六品目 = 麺の鉢)
+    bg.drawImage(boilBg ? img.wok_boil : ({ shop: [img.shop, img.shop_noren, img.shop_lantern][SHOP.look] || img.shop, kitchen: img.kitchen, plate: img.bg_plate, stool: img.bg_stool, front: img.bg_front, shumai: img.bg_shumai, noodle: img.bg_noodle, pork: img.bg_pork })[b] || img[b], bgX(), 0, BGI.w * s, H);   // 二品目から = 奥の厨房(同じ大きさ・構図の写真。四品目 = せいろ・六品目 = 麺の鉢)
     if (!kit) drawMenu(bg);
   }
   function traySlot(i) {                             // 大皿の上。奥の列から 並べる(手前は 手に隠れる)。20 コを超えたら 少しずらして重ねる
@@ -580,20 +580,22 @@
       var e = evs[i], d = game.cur, p;
       if (e.type === 'start') { play('click'); haptic('trigger'); contactSeen = false; hintEl.classList.remove('on'); if (game.pulls === 1) titleEl.classList.add('off'); }
       else if (e.type === 'judge') {
-        var dd = e.grade === 'tear' || !d || d.id !== e.d ? findD(e.d) : d, ho = handAt(); p = screwPos(dd, e.screw); var wx = ho.x + p.x, wy = ho.y + p.y;
+        var dd = e.grade === 'tear' || !d || d.id !== e.d ? findD(e.d) : d, tgv = task && task.view === 'tg'; p = scrXY(dd, e.screw); var wx = p.x, wy = p.y;
         var v = (vis[dd.id] = vis[dd.id] || {}); v[e.screw] = { rot: drill.rot, tilt: (Math.random() - 0.5) * 0.22 };
+        if (tgv && (e.grade === 'perfect' || e.grade === 'ok')) { J.y.v += 420; J.x.v -= 260; J.r.v += (e.screw % 2 ? 1 : -1) * 0.5; }       // v3: 締め終わると 相手ごと 少し 動く
         if (e.grade === 'perfect') { play('perfect'); haptic('perfect'); grade('S', wx, wy - 90); sq.v -= 1.6; puff(wx, wy, 5, 120); }
         else if (e.grade === 'ok') { play('ok'); haptic('ok'); grade('A', wx, wy - 90); sq.v -= 0.9; }
         else if (e.grade === 'loose') { play('loose'); haptic('loose'); grade('B', wx, wy - 90 - hgtOf(dd.screws[e.screw]), T('ゆるい', 'Loose')); dd.looseN = (dd.looseN || 0) + 1; }
-        else { play('tear'); haptic('tear'); grade('F', 560, wy - 150, T('締めすぎ', 'Too tight')); burst(560, wy + 60); shakeT = now(); sq.v -= 2; }
+        else { play('tear'); haptic('tear'); grade('F', tgv ? wx : 560, wy - 150, T('締めすぎ', 'Too tight')); burst(tgv ? wx : 560, wy + 60); shakeT = now(); sq.v -= 2; }
         drill.lift.x = e.grade === 'tear' ? 90 : 40;
       } else if (e.type === 'dumpling') {
         goT = now() + (e.result === 'torn' ? 480 : 40);            // 手が 皿のほうへ下がる(破れたら 少し見せてから)
         if (e.result === 'burnt' || e.result === 'gone') { var hb = handAt(); play('spoil'); haptic('loose'); grade('F', 540, hb.y + 40, e.result === 'burnt' ? T('焦げた', 'Burnt') : T('行っちゃった', 'Gone')); }
         else if (e.bonus) { play('promo'); grade('S', 540, handAt().y - 40, T('金ネジ +' + e.bonus, 'Gold screw +' + e.bonus)); }
-        if (e.result === 'torn' || e.result === 'loose') queueGag(e.result === 'torn' ? 'tight' : 'loose', e.d);   // 16 回目: 失敗 = 事件
-        if (e.result === 'closed' && STG[S].tray) { tray.push({ cv: snapshot(e.d), shown: false, d: e.d }); leaving.push({ kind: 'tray', t0: now() + 260, dur: 1, i: tray.length - 1 }); play('slide'); }
-      } else if (e.type === 'spawn') { vis[e.d.id] = { inT: now() }; sq.t = 1; }
+        if (task && task.view === 'tg') { pcs.push({ d: e.d, t: now() }); if (e.result === 'closed') { J.x.v += 760; J.y.v -= 300; J.r.v -= 0.9; play('plate'); if (task.weak) task.fixT = now(); if (task.pt === 'roof' && task.spin) say(T('大将「……電気代が」', 'Chef: "...There goes my electricity saving."'), 2200); } }
+        if ((e.result === 'torn' || e.result === 'loose') && !(task && (task.noGag || (task.noLoose && e.result === 'loose')))) queueGag(e.result === 'torn' ? 'tight' : 'loose', e.d);   // 失敗 = 事件(其の六の ゆるい・其の七の 4 か所は 場面の 側で 起こす)
+        if ((e.result === 'closed' || e.result === 'loose') && task && task.tray) { tray.push({ cv: snapshot(e.d), shown: false, d: e.d }); leaving.push({ kind: 'tray', t0: now() + 260, dur: 1, i: tray.length - 1 }); play('slide'); }
+      } else if (e.type === 'spawn') { vis[e.d.id] = { inT: now() }; sq.t = 1; contactSeen = false; if (task && task.gum && e.d.id === game.cfg.pieces - 1) e.d.slots = 3; }
       else if (e.type === 'stage') {
         play('boss');
         var LN = STG[S].lines;
@@ -611,27 +613,77 @@
   // 11-27(14 回目)餃子だけ(設計 = docs/2026-11-27_gyoza_only_design.md の v2。ユウキさん「ドリル餃子が いちばん面白い」→ 料理は 餃子だけ)
   // 話: ネジで閉じた水餃子が 常連に うけた 見習いは、餡を 仕込み、蒸し場と 焼き場を 任され、最後に 大将の 巨大餃子を 閉じて 二代目料理長になる。
   var LV = [['ネジ見習い', 'Screw Apprentice'], ['仕込み係', 'Prep Cook'], ['一口番', 'Bite-Size Cook'], ['工場番', 'Line Cook'], ['蒸し方', 'Steamer'], ['焼き方', 'Griddle Cook'], ['点心頭', 'Dim Sum Lead'], ['餃子名人', 'Gyoza Master'], ['二代目料理長', 'Head Chef II']];
-  // 11-27(16 回目)バカバカしい版(docs/2026-11-27_nonsense.md。ユウキさん「もっとバカバカしいナンセンスなのがいい」「あんまりゲームっぽくしなくてもいい」)
-  // 話: つぶれかけの町中華で、真顔の大将は 何を頼んでも「ネジで留めとけ」。見習いは ドリル一本で 餃子を閉め、皿に留め、椅子を作り、看板を打ちつけ、最後は 店ごと 餃子で留める。
-  // 場面 = どれも 同じ 長押しの ドリル。打つ数(pieces)を 打ったら 失敗が あっても 次へ(時間切れ・合格・没収・放置は 無い)
+  // 12-01(17 回目)= v3(docs/2026-11-28_design_v3.md + 末尾の v3.1)。ユウキさん「ドリルその脚本で作成し直して」
+  // 話: つぶれかけの町中華。何を頼まれても「ネジで留めとけ」の 大将のもとで、見習いが ドリル 1 本で「何かを 何かに 留めて」いき、最後は それまでに 留めた物で 立ち退きを 迫られた 店を 守る。
+  // 場面 = 手順(steps)の 並び: beat(つながりの 事件・前ふり)/ choice(画面の 相手を タップ)/ task(長押しの ドリル 1 回ぶん)。
+  // task の 見え方 2 つ: hand = 手に持った 餃子(相手 = 餃子そのもの。其の一・三)/ tg = 相手の 写真の 上に 餃子を 置き、ネジが 餃子を 抜けて 相手に 刺さる(TG)
   function SCF(n, lens, pieces, gear, thin, easy) { return { time: 600000, quota: 1, tears: 99, pieces: pieces, noIdle: true, easyFirst: easy || 0, phases: [{ from: 0, screws: n, lens: lens, gear: gear || 1, thin: thin || 0 }] }; }
+  // 素材 = 音の 下がり方(皮・布 = すぐ / 皿 = なかなか / 木 = 途中で 一度 止まる / 店 = 長い)
+  var MAT = {
+    skin: { lens: 'S', how: ['餃子の皮は すぐ 音が 下がる', 'Gyoza skin: the pitch drops fast.'] },
+    cloth: { lens: 'S', how: ['布は すぐ 音が 下がる', 'Cloth: the pitch drops fast.'] },
+    plate: { lens: 'L', how: ['皿は なかなか 音が 下がらない', 'Plates take a while before the pitch drops.'] },
+    wood: { lens: 'M', feint: { at: 0.45, ms: 300, k: 0.15 }, how: ['木は 途中で 一度 止まる。まだ 離すな', 'Wood stalls once midway. Don\'t let go yet.'] },
+    shop: { lens: 'X', how: ['店は 長い。音が 下がるまで 待て', 'The shop takes long. Wait for the drop.'] }
+  };
+  function TCF(n, pieces, mat, gear) { var c = SCF([n], MAT[mat].lens, pieces, gear); if (MAT[mat].feint) c.phases[0].feint = MAT[mat].feint; return c; }
+  function TGT(Tn, mat, cfg, o) { var t = { k: 'task', view: 'tg', T: Tn, mat: mat, cfg: cfg }; for (var k in o || {}) t[k] = o[k]; return t; }
+  function rl(R, i) { return !!(R.res[i] && R.res[i].l); }
+  function rt(R, i) { return !!(R.res[i] && R.res[i].t); }
+  function failN(R) { var n = 0; for (var i = 0; i < Math.min(6, R.res.length); i++) if (R.res[i] && (R.res[i].l || R.res[i].t)) n++; return n; }
+  function mosaicOn(R) { return R.ch[1] === 'A' && rt(R, 1); }
+  var PTN = { pillar: ['柱', 'Pillar'], window: ['窓', 'Window'], prop: ['つっかえ棒', 'Prop'], roof: ['屋根', 'Roof'] };
+  function pointTask(pt, n) {
+    return function (R) {
+      var weak = { pillar: rl(R, 0), window: rl(R, 1) || mosaicOn(R), prop: rl(R, 3), roof: rl(R, 5) }[pt], sy;
+      if (pt === 'pillar') sy = weak ? ['大将「……其の一の 餃子や。ゆるんどる」', 'Chef: "...The gyoza from Part 1. They\'re loose."'] : ['大将「まず 柱や」', 'Chef: "Pillar first."'];
+      else if (pt === 'window') sy = R.ch[1] === 'C' ? ['客「……また来た」', 'Customer: "...I\'m back."'] : mosaicOn(R) ? ['大将「……割れた 皿や。留め直せ」', 'Chef: "...The cracked plate. Fasten it again."'] : weak ? ['大将「……其の二や。ゆるんどる」', 'Chef: "...That\'s from Part 2. It\'s loose."'] : ['大将「次は 窓や」', 'Chef: "Window next."'];
+      else if (pt === 'prop') sy = weak ? ['大将「……其の四の 椅子や。もう一回 継げ」', 'Chef: "...The stool from Part 4. Fix it again."'] : ['大将「つっかえ棒や」', 'Chef: "Now the prop."'];
+      else sy = weak ? ['大将「……まだ 回っとる」', 'Chef: "...It\'s still spinning."'] : ['大将「最後は 屋根や」', 'Chef: "Roof last."'];
+      return TGT('p_' + pt, 'shop', TCF(weak ? 3 : 2, 1, 'shop', 1.5), { pt: pt, n: n, tilt: 0.045, weak: weak, noGag: true, spin: pt === 'roof' && weak ? 5 : 0, say: sy,
+        after: function (R2, o) { if (o.l || o.t) { R2.fell.push(pt); return [{ k: 'beat', id: 'collapse' }]; } } });
+    };
+  }
+  var HOLD = ['長押しで ネジを締める。音が低くなったら 離す', 'Hold to drive the screw. Let go when the pitch drops.'], TAKE = ['ドリルを持つ', 'Grab the drill'], W_CHEF = ['大将', 'Chef'], W_CUST = ['客', 'Customer'];
   var STG = [
-    { id: 'gyoza', kind: 'drill', bg: 'kitchen', song: 'drill', tray: true, no: ['其の一', 'Part 1'], dish: ['餃子', 'Gyoza'], who: ['大将', 'Chef'], line: ['茹でたら 開く。ネジで 閉めとけ', 'They pop open in the pot. Screw them shut.'], voice: 'open',
-      how: ['長押しで ネジを締める。音が低くなったら 離す', 'Hold to drive the screw. Let go when the pitch drops.'], take: ['ドリルを持つ', 'Grab the drill'], n: 3,
-      made: ['ネジ餃子', 'Screw Gyoza'], rev: 'tray', rwho: ['大将', 'Chef'], rline: ['……よし。出せ', '...Good. Serve it.'], rline0: ['……皿だけ 出すか', '...Guess we serve the plate.'], cfg: SCF([3], 'M', 3, 1, 0, 1) },
-    { id: 'plate', kind: 'drill', bg: 'plate', song: 'staple', no: ['其の二', 'Part 2'], dish: ['皿に 留める', 'Screw It to the Plate'], who: ['大将', 'Chef'], line: ['客が 皿ごと ひっくり返すんや。皿に 留めとけ', 'Customers flip the plate. Screw them to it.'], voice: 'stage1',
-      take: ['ドリルを持つ', 'Grab the drill'], n: 3, made: ['落ちない皿', 'The Upside-Down Plate'], rev: 'flip', rwho: ['客', 'Customer'], rline: ['……落ちへん', '...They don\'t fall.'], cfg: SCF([3], 'SML', 3) },
-    { id: 'hundred', kind: 'drill', bg: 'kitchen', song: 'smash', no: ['其の三', 'Part 3'], dish: ['ネジ 100 本の 餃子', 'Gyoza, 100 Screws'], who: ['常連', 'Regular'], line: ['ネジ 100 本で', 'A hundred screws in it, please.'],
-      take: ['ドリルを持つ', 'Grab the drill'], n: 1, made: ['ハリネズミ餃子', 'Hedgehog Gyoza'], rev: 'hedgehog', rwho: ['大将', 'Chef'], rline: ['残り 92 本は 気持ちや', 'The other 92 are implied.'], cfg: SCF([8], 'SML', 1) },
-    { id: 'stool', kind: 'drill', bg: 'stool', song: 'kanna', no: ['其の四', 'Part 4'], dish: ['餃子の 椅子', 'The Gyoza Stool'], who: ['大将', 'Chef'], line: ['椅子の脚が 折れた。餃子で 継げ', 'The stool leg snapped. Fix it with gyoza.'], voice: 'stage2',
-      take: ['ドリルを持つ', 'Grab the drill'], n: 3, made: ['餃子の椅子', 'Gyoza Stool'], rev: 'stool', rwho: ['大将', 'Chef'], rline: ['……ええ 座り心地や', '...Comfy.'], cfg: SCF([3, 4], 'SML', 3, 1, 0.3) },
-    { id: 'only', kind: 'drill', bg: 'plate', song: 'cut', no: ['其の五', 'Part 5'], dish: ['ネジだけ', 'Just the Screws'], who: ['客', 'Customer'], line: ['ネジだけ ください', 'Just the screws, please.'],
-      take: ['ドリルを持つ', 'Grab the drill'], n: 2, made: ['ネジ定食', 'Screw Set Meal'], rev: 'screws', rwho: ['客', 'Customer'], rline: ['……カリッ', '...Crunch.'], cfg: SCF([4], 'SML', 2) },
-    { id: 'sign', kind: 'drill', bg: 'shop', song: 'saw', no: ['其の六', 'Part 6'], dish: ['看板', 'The Sign'], who: ['大将', 'Chef'], line: ['看板が 落ちた。餃子で 打ちつけろ', 'The sign fell down. Nail it up with gyoza.'], voice: 'wait',
-      take: ['ドリルを持つ', 'Grab the drill'], n: 4, made: ['餃子留めの看板', 'Gyoza-Mounted Sign'], rev: 'sign', rwho: ['大将', 'Chef'], rline: ['……立派や', '...Magnificent.'], cfg: SCF([4], 'SML', 4) },
-    { id: 'shop', kind: 'drill', bg: 'front', song: 'crank', no: ['其の七', 'Part 7'], dish: ['店ごと', 'The Whole Shop'], who: ['大将', 'Chef'], line: ['立ち退きの 紙が 来た。……店ごと 餃子で 留めとけ', 'Eviction notice came. ...Screw the whole shop together with gyoza.'], voice: 'fired_say',
-      how: ['最後は 高速。ネジは 4 本ずつ', 'Last one: high speed, four screws each.'], take: ['ドリルを持つ', 'Grab the drill'], n: 4, made: ['餃子で 留めた店', 'The Gyoza-Bolted Shop'], rev: 'shop', rwho: ['大将', 'Chef'], rline: ['明日も 開店や', 'We open tomorrow, too.'], cfg: SCF([4], 'SML', 4, 1.5, 0.3) }
+    { id: 'gyoza', kind: 'drill', bg: 'kitchen', song: 'drill', no: ['其の一', 'Part 1'], dish: ['餃子', 'Gyoza'], who: W_CHEF, line: ['茹でたら 開く。ネジで 閉めとけ', 'They pop open in the pot. Screw them shut.'], voice: 'open', how: HOLD,
+      steps: function () { return [{ k: 'task', view: 'hand', bg: 'kitchen', tray: true, mat: 'skin', how: HOLD, cfg: SCF([3], 'S', 3, 1, 0, 1) }]; },
+      rev: function (R, o) { return { pic: 'tray', made: ['ネジ餃子', 'Screw Gyoza'], lines: [[W_CHEF, '……よし。出せ', '...Good. Serve it.']] }; } },
+    { id: 'plate', kind: 'drill', bg: 't2', song: 'staple', no: ['其の二', 'Part 2'], dish: ['皿', 'The Plate'], who: W_CHEF, line: ['客が 皿ごと ひっくり返すんや。留めとけ', 'Customers flip the whole plate. Fasten it.'], voice: 'stage1',
+      choice: { img: 't2', ask: ['どこに 留める？ 画面の 物を タップ', 'Fasten it to what? Tap it.'], opts: {
+        A: { name: ['皿', 'Plate'], T: 'plate', zone: [626, 960, 300, 215] }, B: { name: ['テーブル', 'Table'], T: 'table', zone: [320, 1640, 290, 250] }, C: { name: ['客の袖', 'His sleeve'], T: 'sleeve', zone: [1030, 1850, 180, 250] } } },
+      steps: function (R) { return [{ k: 'beat', id: rl(R, 0) ? 'an' : 'tilt' }, { k: 'choice' }, function (R2) { var c = R2.ch[1]; return c === 'B' ? TGT('table', 'wood', TCF(2, 3, 'wood')) : c === 'C' ? TGT('sleeve', 'cloth', TCF(2, 3, 'cloth')) : TGT('plate', 'plate', TCF(2, 3, 'plate')); }]; },
+      rev: function (R) { var c = R.ch[1]; return c === 'B' ? { pic: 'r2b', made: ['さかさの客', 'The Upside-Down Customer'], lines: [[W_CUST, '……これで ええわ', '...This works.'], [W_CHEF, '客が 合わせた', 'The customer adapted.']] }
+        : c === 'C' ? { pic: 'r2c', made: ['袖の皿', 'The Sleeve Plate'], lines: [[W_CUST, '……帰られへん', '...I can\'t go home.'], [W_CHEF, '常連の 誕生や', 'A regular is born.']] }
+        : { pic: 'flip', made: ['落ちない皿', 'The Plate That Won\'t Drop'], lines: [[W_CUST, '……落ちへん', '...They don\'t fall.']] }; } },
+    { id: 'hundred', kind: 'drill', bg: 'kitchen', song: 'smash', no: ['其の三', 'Part 3'], dish: ['ネジ 100 本', 'A Hundred Screws'], who: ['常連', 'Regular'], line: ['ネジ 100 本で', 'A hundred screws in it, please.'],
+      steps: function (R) { return (R.ch[1] === 'C' ? [{ k: 'beat', id: 'platego' }] : []).concat([{ k: 'task', view: 'hand', bg: 'kitchen', mat: 'skin', cfg: SCF([8], 'S', 1) }]); },
+      rev: function () { return { pic: 'hedgehog', made: ['ハリネズミ餃子', 'Hedgehog Gyoza'], lines: [[W_CHEF, '残り 92 本は 気持ちや', 'The other 92 are implied.']] }; } },
+    { id: 'stool', kind: 'drill', bg: 't4', song: 'kanna', no: ['其の四', 'Part 4'], dish: ['椅子', 'The Stool'], who: W_CHEF, line: ['椅子の脚が 折れた。継げ', 'The stool leg snapped. Mend it.'], voice: 'stage2',
+      choice: { img: 't4', ask: ['どこに 継ぐ？ 画面の 物を タップ', 'Fix it to what? Tap it.'], opts: {
+        A: { name: ['折れた脚', 'Broken leg'], T: 'leg', zone: [330, 1760, 250, 210] }, B: { name: ['天井', 'Ceiling'], T: 'ceil', zone: [600, 150, 420, 140], zv: { cx: 600, cy: 180, z: 1.7 } }, C: { name: ['大将の前掛け', 'Chef\'s apron'], T: 'apron', zone: [822, 1220, 185, 300] } } },
+      steps: function () { return [{ k: 'choice' }, function (R2) { var c = R2.ch[3]; return c === 'B' ? TGT('ceil', 'wood', TCF(2, 3, 'wood')) : c === 'C' ? TGT('apron', 'cloth', TCF(2, 3, 'cloth')) : TGT('leg', 'wood', TCF(2, 3, 'wood')); }]; },
+      rev: function (R) { var c = R.ch[3]; return c === 'B' ? { pic: 'r4b', made: ['吊り椅子', 'The Hanging Stool'], lines: [[W_CUST, 'ぶらんこや', 'It\'s a swing.']] }
+        : c === 'C' ? { pic: 'r4c', made: ['立てない大将', 'The Chef Who Can\'t Stand'], lines: [[W_CHEF, '……動かれへん', '...I can\'t move.']] }
+        : { pic: 'stool', made: ['餃子の椅子', 'Gyoza Stool'], lines: [[W_CHEF, '……ええ 座り心地や', '...Comfy.']] }; } },
+    { id: 'only', kind: 'drill', bg: 't2', song: 'cut', no: ['其の五', 'Part 5'], dish: ['ネジだけ', 'Just the Screws'], who: W_CUST, line: ['ネジだけ ください', 'Just the screws, please.'],
+      steps: function (R) { return (R.ch[3] === 'B' ? [{ k: 'beat', id: 'swing' }] : []).concat([TGT('plate5', 'plate', TCF(3, 2, 'plate'), { how: ['皿に 打って 餃子だけ どける', 'Drive them into the plate, then the gyoza comes off.'] })], mosaicOn(R) ? [{ k: 'beat', id: 'mosaic' }] : []); },
+      rev: function (R) { return { pic: 'screws', mosaic: mosaicOn(R), made: ['ネジ定食', 'Screw Set Meal'], lines: [[W_CUST, '……カリッ', '...Crunch.']] }; } },
+    { id: 'sign', kind: 'drill', bg: 'p_roof', song: 'saw', no: ['其の六', 'Part 6'], dish: ['看板', 'The Sign'], who: W_CHEF, line: ['看板が 落ちた。打ちつけろ', 'The sign fell down. Nail it up.'], voice: 'wait',
+      steps: function (R) { return (rl(R, 3) ? [{ k: 'beat', id: 'chair' }] : []).concat([TGT('sign', 'wood', TCF(2, 4, 'wood'), { noLoose: true, after: function (R2, o) { if (o.l) return [{ k: 'beat', id: 'signspin' }]; } })]); },
+      rev: function (R, o) { return { pic: 'sign', spin: o.l, made: ['餃子留めの看板', 'Gyoza-Mounted Sign'], lines: [[W_CHEF, '……立派や', '...Magnificent.']] }; } },
+    { id: 'shop', kind: 'drill', bg: 'bg_front', song: 'crank', no: ['其の七', 'Part 7'], dish: ['店ごと', 'The Whole Shop'], who: W_CHEF, line: ['立ち退きの 紙が 来た。……店ごと 留めとけ', 'An eviction notice came. ...Fasten the whole shop.'], voice: 'fired_say',
+      how: ['高速。4 か所を 順に 締め直す', 'High speed. Re-tighten four spots in order.'],
+      choice: { img: 't7', tilt: 0.045, ask: ['最後は 何に 留める？ タップ', 'One last thing: fasten it to what? Tap it.'], opts: {
+        A: { name: ['地面', 'The ground'], T: 'ground', zone: [300, 1950, 290, 140] }, B: { name: ['巨大餃子', 'Giant gyoza'], T: 'giant', zone: [800, 1790, 290, 170] }, C: { name: ['壁の紙', 'The notice'], T: 'paper', zone: [304, 1330, 120, 160] } } },
+      steps: function (R) { R.fell = []; return [{ k: 'beat', id: 'notice' }, pointTask('pillar', 1), pointTask('window', 2), pointTask('prop', 3), pointTask('roof', 4), { k: 'choice' },
+        function (R2) { var c = R2.ch[6], gum = failN(R2) + (sceneRes.l || sceneRes.t ? 1 : 0) >= 3, mat = c === 'B' ? 'skin' : 'shop', cfg = TCF(3, 2, mat, 1.5); if (gum) cfg.lastShort = true;
+          return TGT(c === 'B' ? 'giant' : c === 'C' ? 'paper' : 'ground', mat, cfg, { tilt: 0.045, gum: gum, after: function () { if (gum) return [{ k: 'beat', id: 'gum' }]; } }); }]; },
+      rev: function (R) { var c = R.ch[6]; return c === 'B' ? { pic: 'r7b', end: 'B', made: ['餃子に 包まれた店', 'The Shop Inside a Gyoza'], lines: [[W_CHEF, '……具に なった', '...We\'re the filling now.']] }
+        : c === 'C' ? { pic: 'r7c', end: 'C', made: ['読めない 立ち退きの紙', 'The Unreadable Notice'], lines: [[W_CHEF, '読まれへんかった ことに する', 'Let\'s say we couldn\'t read it.']] }
+        : { pic: 'r7a', end: 'A', made: ['地面に 留めた店', 'The Shop Bolted Down'], lines: [[W_CHEF, '明日も 開店や', 'We open tomorrow, too.']] }; } }
   ];
+  STG.forEach(function (D) { D.cfg = SCF([3], 'S', 3); });        // 題名・伝票の 後ろに 置く 仮の 1 コ(前の 版の コードが 見る)
   var FUTURE = [];
   var BOOK = STG.map(function (D) { return D.book; });
   // 進み = 面の id ごと(v3)。v2(前の 8 品)からは: 水餃子 = drill、工場 = staple、肩書きは 合格した 数だけ 前から 埋める(同じ 段に なる)
@@ -658,42 +710,72 @@
   function stageCfg(D) { var c = JSON.parse(JSON.stringify(D.cfg)); if (SHOP.goldNext > 0 && c.goldP) { c.goldK = 2; } return c; }
   var mini = null, hiFlash = -1e9;                              // mini = 2・3 面の 遊びと 見た目
 
-  // ================= 16 回目: バカバカしい版(題名・注文・事件・できた物・事件簿)=================
-  // 進み = どの場面まで 来たか・事件を 何回 見たか・できた物(localStorage gyoza.story.v1)
-  var STORY_KEY = 'gyoza.story.v1', STORY = { at: 0, gags: {}, made: [], fin: false };
-  try { var sv1 = JSON.parse(localStorage.getItem(STORY_KEY) || 'null'); if (sv1) { STORY.at = clamp(+sv1.at || 0, 0, STG.length - 1); STORY.gags = sv1.gags || {}; STORY.made = sv1.made || []; STORY.fin = !!sv1.fin; } } catch (e) {}
+  // ================= 17 回目: v3(題名・注文・3 択・相手に 留める 絵・事件 15・結末・事件図鑑)=================
+  // 進み(localStorage gyoza.story.v2)= どの場面まで 来たか(at)・事件を 何回 見たか(gags)・この周の 記録 run = { res[場面] = { l: ゆるい, t: 締めすぎ }, ch[場面] = 'A'|'B'|'C', fell = 其の七で 崩れた所 }・見た 結末(ends)
+  var STORY_KEY = 'gyoza.story.v2';
+  function newRun() { return { res: [], ch: {}, fell: [] }; }
+  var STORY = { at: 0, gags: {}, made: [], fin: false, run: newRun(), ends: {}, hid: false };
+  try {
+    var sv1 = JSON.parse(localStorage.getItem(STORY_KEY) || 'null');
+    if (sv1) { STORY.at = clamp(+sv1.at || 0, 0, STG.length - 1); STORY.gags = sv1.gags || {}; STORY.made = sv1.made || []; STORY.fin = !!sv1.fin; STORY.ends = sv1.ends || {}; STORY.hid = !!sv1.hid;
+      if (sv1.run) { STORY.run.res = sv1.run.res || []; STORY.run.ch = sv1.run.ch || {}; STORY.run.fell = sv1.run.fell || []; } }
+    else { var sv1o = JSON.parse(localStorage.getItem('gyoza.story.v1') || 'null'); if (sv1o && sv1o.gags) ['prop', 'fountain', 'spin', 'kaan', 'paku', 'soup'].forEach(function (k) { if (sv1o.gags[k]) STORY.gags[k] = sv1o.gags[k]; }); }   // 前の版(16 回目)からは 見た 事件だけ 引き継ぐ
+  } catch (e) {}
   function saveStory() { try { localStorage.setItem(STORY_KEY, JSON.stringify(STORY)); } catch (e) {} }
   if (+Q.get('stage') >= 1 && +Q.get('stage') <= STG.length) S = +Q.get('stage') - 1; else S = STORY.at;
-  // 事件 = 失敗したときの ギャグ。締めすぎ(破れ)3 種・ゆるい 3 種。山札を 回して 毎回 ちがう物(まだ見ていない物から 先に)
+  // 検査用: ?res=1L,2T,4LT,3K(場面の 記録を 決め打ち。L = ゆるい / T = 締めすぎ / K = ちょうど)・?pick=2B,4C,7A(3 択を 決め打ち。選ぶ 画面は 出る)・?gag=prop(山札の 1 枚目)
+  var PICK = {};
+  (Q.get('res') || '').split(',').forEach(function (w) { var m = /^(\d)([LTK]+)$/.exec(w); if (m) STORY.run.res[+m[1] - 1] = { l: m[2].indexOf('L') >= 0, t: m[2].indexOf('T') >= 0 }; });
+  (Q.get('pick') || '').split(',').forEach(function (w) { var m = /^(\d)([ABC])$/.exec(w); if (m) { PICK[+m[1] - 1] = m[2]; STORY.run.ch[+m[1] - 1] = m[2]; } });
+  // 事件 15 = 締めすぎ 5(その場)+ ゆるい 3(その場)+ 看板が回る(其の六が ゆるい)+ つながり 6(あとで 起きる。cause = 原因の 場面)。beat = 図鑑に 載らない 前ふり
   var GAGS = {
     prop: { k: 'tight', dur: 2500, name: ['プロペラ餃子', 'Propeller Gyoza'], desc: ['締めすぎて 回りだし、厨房を 飛んで 大将の 頭に 着地', 'Over-tightened, it spun up, flew around and landed on the chef'] },
     fountain: { k: 'tight', dur: 2500, name: ['餡の噴水', 'Filling Fountain'], desc: ['締めすぎて 餡が 噴き上がり、客の顔に 降った', 'Over-tightened: the filling erupted onto a customer'] },
     spin: { k: 'tight', dur: 1900, name: ['自分が回る', 'You Spun'], desc: ['ドリルが 止まらず 自分が 回った', 'The drill wouldn\'t stop, so you spun instead'] },
+    ceiling: { k: 'tight', dur: 2900, name: ['天井まで貫通', 'Through the Ceiling'], desc: ['締めすぎて ネジが 天井を 抜けた。上から 返ってきた', 'Over-tightened: the screw went through the ceiling. Upstairs sent it back'] },
+    kekkai: { k: 'tight', dur: 2700, name: ['結界', 'The Barrier'], desc: ['締めすぎて 餃子どうしが くっつき、店中に 張りめぐった', 'Over-tightened: gyoza stuck to gyoza until they roped off the whole room'] },
     kaan: { k: 'loose', dur: 2300, name: ['額にカーン', 'Forehead Ping'], desc: ['ゆるいネジが 飛んで 大将の 額に 当たった', 'A loose screw shot out and pinged off the chef\'s forehead'] },
     paku: { k: 'loose', dur: 2000, name: ['しゃべる餃子', 'Talking Gyoza'], desc: ['ゆるくて 開いた 口が しゃべりだした', 'Too loose: it opened up and started talking'] },
-    soup: { k: 'loose', dur: 2700, name: ['ネジ出汁', 'Screw Broth'], desc: ['ゆるいネジが 客の スープに 落ちた', 'A loose screw dropped into a customer\'s soup'] }
+    soup: { k: 'loose', dur: 2700, name: ['ネジ出汁', 'Screw Broth'], desc: ['ゆるいネジが 客の スープに 落ちた', 'A loose screw dropped into a customer\'s soup'] },
+    signspin: { k: 'six', dur: 2700, name: ['看板が回る', 'The Spinning Sign'], desc: ['ゆるい 看板が 風で 回りだした', 'The loose sign started spinning in the wind'], cause: ['其の六が ゆるい', 'Left loose in Part 6'] },
+    an: { k: 'link', dur: 3000, name: ['餡だけ落ちる', 'Only the Filling Fell'], desc: ['客が 皿を 傾けたら 餡だけ 落ちた', 'The customer tilted the plate and only the filling fell out'], cause: ['其の一が ゆるい → 其の二', 'Loose in Part 1 → Part 2'] },
+    mosaic: { k: 'link', dur: 3000, name: ['皿が割れる', 'The Plate Cracked'], desc: ['締めすぎた 皿が ネジ定食で 割れた', 'The over-tightened plate cracked under the screw set meal'], cause: ['其の二で 皿に 締めすぎ → 其の五', 'Over-tight on the plate in Part 2 → Part 5'] },
+    chair: { k: 'link', dur: 2900, name: ['椅子が崩れる', 'The Stool Collapsed'], desc: ['ゆるく 継いだ 椅子が 崩れた', 'The loosely mended stool gave way'], cause: ['其の四が ゆるい → 其の六', 'Loose in Part 4 → Part 6'] },
+    swing: { k: 'link', dur: 3700, name: ['吊り椅子に大将', 'Chef on the Swing'], desc: ['客が 帰ったあと 大将が 座っていた', 'After the customer left, the chef was sitting on it'], cause: ['其の四で 天井に 継いだ → 其の五', 'Fixed to the ceiling in Part 4 → Part 5'] },
+    platego: { k: 'link', dur: 2700, name: ['皿ごと帰る客', 'He Left With the Plate'], desc: ['袖に 皿を つけたまま 客が 帰った', 'The customer went home with the plate on his sleeve'], cause: ['其の二で 客の袖に 留めた → 其の三', 'Fastened to his sleeve in Part 2 → Part 3'] },
+    gum: { k: 'link', dur: 2800, name: ['ネジ不足', 'Out of Screws'], desc: ['最後の 1 本が 足りず ガムで 留めた', 'One screw short at the very end, so: chewing gum'], cause: ['失敗した 場面が 3 つ以上 → 其の七', 'Three or more botched scenes → Part 7'] },
+    tilt: { k: 'beat', dur: 2300 }, notice: { k: 'beat', dur: 3000 }, collapse: { k: 'beat', dur: 2000 }
   };
-  var GAG_IDS = Object.keys(GAGS), deck = { tight: [], loose: [] }, gagQ = null, gag = null, sceneGags = [], rv = null;
+  var GAG_IDS = Object.keys(GAGS).filter(function (id) { return GAGS[id].k !== 'beat'; }), deck = { tight: [], loose: [] }, gagQ = null, gag = null, sceneGags = [], rv = null;
+  function seenN() { return GAG_IDS.filter(function (id) { return STORY.gags[id]; }).length; }
   function drawGagFrom(k) {
     if (Q.get('gag') && GAGS[Q.get('gag')] && GAGS[Q.get('gag')].k === k) return Q.get('gag');        // 検査用: ?gag=prop など
     if (!deck[k].length) { var ids = GAG_IDS.filter(function (id) { return GAGS[id].k === k; }), r = Math.random;
       ids.sort(function (a, b) { return ((STORY.gags[a] ? 1 : 0) - (STORY.gags[b] ? 1 : 0)) || (r() - 0.5); }); deck[k] = ids; }
     return deck[k].shift();
   }
+  // 場面の 手順・いまの task・この場面の 記録・3 択・相手に 留める 絵の 部品
+  var steps = [], si = -1, task = null, sceneRes = { l: false, t: false }, choice = null, pcs = [];
+  function pcIndex(d) { for (var i = 0; i < pcs.length; i++) if (pcs[i].d.id === d.id) return i; return pcs.length; }
+  function scrXY(d, i) { if (task && task.view === 'tg') { var g = pcGeo(TG[task.T], curV(), pcIndex(d), d); return camPt(g.sc[i].x + J.x.x, g.sc[i].y + J.y.x, task.tilt); } var ho = handAt(), p = screwPos(d, i); return { x: ho.x + p.x, y: ho.y + p.y }; }
+  function pcXY(d) { if (task && task.view === 'tg' && d) { var g = pcGeo(TG[task.T], curV(), pcIndex(d), d); return camPt(g.P.x, g.P.y, task.tilt); } var ho = handAt(); return { x: ho.x + 950 * HS, y: ho.y + 120 * HS }; }
   function queueGag(k, d) {
-    var ho = handAt(), id = drawGagFrom(k), loose = 0; if (d && d.screws) d.screws.forEach(function (q) { if (q.grade === 'loose') loose++; });
-    gagQ = { id: id, at: now() + (k === 'tight' ? 420 : 300), gx: ho.x + 950 * HS, gy: ho.y + 120 * HS, n: Math.max(1, Math.min(3, loose)), pts: d && d.screws ? d.screws.map(function (q, i) { var p = screwPos(d, i); return { x: ho.x + p.x, y: ho.y + p.y, loose: q.grade === 'loose' }; }) : [] };
+    var P = pcXY(d), id = drawGagFrom(k), loose = 0; if (d && d.screws) d.screws.forEach(function (q) { if (q.grade === 'loose') loose++; });
+    gagQ = { id: id, at: now() + (k === 'tight' ? 420 : 300), gx: P.x, gy: P.y, n: Math.max(1, Math.min(3, loose)), pts: d && d.screws ? d.screws.map(function (q, i) { var p = scrXY(d, i); return { x: p.x, y: p.y, loose: q.grade === 'loose' }; }) : [] };
   }
   var stageEl = $('stage');
   function spinCss(a, blur) { [cBg, cFx].forEach(function (c) { c.style.transform = a ? 'rotate(' + a + 'rad)' : ''; c.style.filter = blur > 0.3 ? 'blur(' + blur.toFixed(1) + 'px)' : ''; }); }
-  function startGag(tn) {
-    gag = gagQ; gagQ = null; gag.t0 = tn; hintEl.classList.remove('on'); gag.dur = GAGS[gag.id].dur; gag.fx = []; gag.hit = 0; gag.said = 0; st = 'GAG';
-    if (game && game.down) handle(game.input(tn - T0, false)); ptrId = null; drillSound(0, 0, 1);
-    STORY.gags[gag.id] = (STORY.gags[gag.id] || 0) + 1; saveStory(); sceneGags.push(gag.id);
-    if (gag.id === 'prop') play('prop'); else if (gag.id === 'fountain') { play('squirt'); haptic('tear'); } else if (gag.id === 'spin') play('prop'); else play('pon');
+  function startGag(tn) { gag = gagQ; gagQ = null; beginGag(tn); }
+  function startBeat(s, tn) { gag = { id: s.id, beat: true, gx: 540, gy: H * 0.6, n: 1, pts: [] }; beginGag(tn); }
+  function beginGag(tn) {
+    gag.t0 = tn; hintEl.classList.remove('on'); bossEl.classList.remove('on'); gag.dur = GAGS[gag.id].dur; gag.fx = []; gag.hit = 0; gag.said = 0; st = 'GAG';
+    if (!gag.beat && game && game.down) handle(game.input(tn - T0, false)); ptrId = null; drillSound(0, 0, 1);
+    if (GAGS[gag.id].k !== 'beat') { STORY.gags[gag.id] = (STORY.gags[gag.id] || 0) + 1; saveStory(); sceneGags.push(gag.id); }
+    if (gag.id === 'prop' || gag.id === 'spin') play('prop'); else if (gag.id === 'fountain') { play('squirt'); haptic('tear'); } else if (gag.id === 'kaan' || gag.id === 'paku' || gag.id === 'soup') play('pon'); else play('boss');
   }
   function endGag(tn) {
-    spinCss(0, 0); var el = tn - gag.t0; gag = null;
+    spinCss(0, 0); var el = tn - gag.t0, b = gag.beat; gag = null;
+    if (b) { nextStep(tn); return; }
     if (game && game.over) { st = 'STORYEND'; endT = tn; } else { st = 'PLAY'; T0 += el; }   // 事件の 間は 遊びの 時計を 止めておく
   }
   function lowSay(text, ms) { say(text, ms); bossEl.classList.add('low'); }
@@ -714,14 +796,15 @@
   function chefFore(r) { return { x: r.x + 450 * r.k, y: r.y + 205 * r.k, top: r.y + 14 * r.k }; }   // chef.webp の 額 と 頭の てっぺん(絵の座標 450, 205 / 14)
   function drawGag(tn, dt) {
     var c = fx, g = gag, u = tn - g.t0, i, e, r;
+    if (GAGX[g.id]) return GAGX[g.id](c, g, u, tn, dt);
     if (g.id === 'spin') {                       // 画面ごと 2 回転(ease-in-out)→ 止まって ぐらっ
       var a2 = clamp(u / 1150, 0, 1), ang = RM ? 0 : (a2 < 0.5 ? 4 * a2 * a2 * a2 : 1 - Math.pow(-2 * a2 + 2, 3) / 2) * Math.PI * 4 + (u > 1150 ? Math.sin((u - 1150) / 70) * 0.08 * Math.max(0, 1 - (u - 1150) / 500) : 0);
       var vel = u < 1150 ? Math.sin(a2 * Math.PI) : 0; spinCss(ang, vel * 6); drill.rpm = Math.max(drill.rpm, 1 - a2 * 0.3); drillSound(u < 1150 ? 1 : 0, 0, 1.5);
-      drawBench(tn, dt); if (u > 1150 && !g.said) { g.said = 1; play('bonk'); haptic('bad'); lowSay(T('大将「ドリルを回せ。お前が回るな」', 'Chef: "Spin the drill, not yourself."'), 2400); }
+      drawPlay(tn, dt); if (u > 1150 && !g.said) { g.said = 1; play('bonk'); haptic('bad'); lowSay(T('大将「ドリルを回せ。お前が回るな」', 'Chef: "Spin the drill, not yourself."'), 2400); }
       return;
     }
     if (g.id === 'prop') {
-      drawBench(tn, dt);
+      drawPlay(tn, dt);
       var WP = [[g.gx, g.gy - 120], [990, H * 0.2], [90, H * 0.42], [760, H * 0.1]], P, rot = u * u / 9000 + u / 60;
       var cr = null; if (u > 1350) { var ca = ease((u - 1350) / 380); cr = cutAt(c, 'chef', 640, lerp(H + 40, H - 1150, ca), 860); }
       if (u < 380) P = { x: g.gx, y: g.gy - 120 * ease(u / 380) };
@@ -740,7 +823,7 @@
     }
     if (g.id === 'fountain') {
       if (u < 650) {                              // 手もとから 餡が 噴き上がる
-        drawBench(tn, dt); var s1 = shk(tn, g.t0, 10, 650); c.save(); c.translate(s1.x, s1.y);
+        drawPlay(tn, dt); var s1 = shk(tn, g.t0, 10, 650); c.save(); c.translate(s1.x, s1.y);
         for (i = 0; i < 26; i++) { var ph = ((u / 650) * 1.6 + i / 26) % 1, yy = g.gy - ph * (g.gy + 200), xx = g.gx + Math.sin(i * 2.1 + u / 90) * (20 + ph * 70), rr = 16 + (i % 5) * 7;
           c.fillStyle = ['#a8735a', '#8d5b45', '#c49478', '#7f9c4e'][i % 4]; c.beginPath(); c.ellipse(xx, yy, rr, rr * 0.8, i, 0, 7); c.fill(); }
         c.fillStyle = porkPat(c); c.beginPath(); c.ellipse(g.gx, g.gy - 40, 70, 120 * clamp(u / 200, 0, 1), 0, 0, 7); c.fill(); c.restore();
@@ -758,7 +841,7 @@
     }
     if (g.id === 'kaan') {
       if (u < 380) {                              // ゆるいネジが ポンと 抜けて 上へ
-        drawBench(tn, dt); var loose = g.pts.filter(function (q) { return q.loose; }); if (!loose.length) loose = [{ x: g.gx, y: g.gy - 80 }];
+        drawPlay(tn, dt); var loose = g.pts.filter(function (q) { return q.loose; }); if (!loose.length) loose = [{ x: g.gx, y: g.gy - 80 }];
         loose.slice(0, 3).forEach(function (q, j) { var a3 = clamp((u - j * 60) / 320, 0, 1); c.save(); c.translate(q.x + a3 * (j - 1) * 80, q.y - a3 * a3 * 900); c.rotate(a3 * 8); c.drawImage(img.screw, -27, -80, 55, 165); c.restore(); if (a3 > 0 && !g['p' + j]) { g['p' + j] = 1; play('pon'); } });
         return;
       }
@@ -791,7 +874,7 @@
       return;
     }
     if (g.id === 'soup') {
-      if (u < 320) { drawBench(tn, dt); var a6 = u / 320; c.save(); c.translate(g.gx, g.gy - 80 - a6 * a6 * 900); c.rotate(a6 * 9); c.drawImage(img.screw, -27, -80, 55, 165); c.restore(); return; }
+      if (u < 320) { drawPlay(tn, dt); var a6 = u / 320; c.save(); c.translate(g.gx, g.gy - 80 - a6 * a6 * 900); c.rotate(a6 * 9); c.drawImage(img.screw, -27, -80, 55, 165); c.restore(); return; }
       fullBg(c, 'shop', 1.25, 540, H * 0.4); dim(c, 0.2);
       r = cutAt(c, 'cust', 540, H - 1122 * 1.15 - 300, 900 * 1.15); var bw = { x: r.x + 432 * r.k, y: r.y + 845 * r.k }, a7 = clamp((u - 420) / 380, 0, 1);
       if (a7 < 1) { c.save(); c.translate(bw.x + 20, lerp(-160, bw.y, a7 * a7)); c.rotate(u / 50); c.drawImage(img.screw, -40, -120, 80, 240); c.restore(); }
@@ -802,97 +885,424 @@
       return;
     }
   }
-  // ---- できた物(場面の 終わり)。写真を 組んで 一言 + この場面の 事件 ----
+  // ---- 相手(TG)= 留める先の 写真。座標は 写真(1188 x 2112)の 中。cx, cy, z = 寄る所 / spots = 餃子を 置く点 / g = 餃子の 幅 / reg = 締め終わりに 餃子ごと 動く 範囲(だ円)/ all = 写真ごと 動く / ovs = 写真の 上に 置く 切り抜き ----
+  function ovSign(spin) { return { n: 'sign', at: [730, 1200], w: 560, spin: spin, sh: 1 }; }   // 右寄り = ドリルの 腕が 画面を 横切らない
+  var TG = {
+    plate: { img: 't2', cx: 626, cy: 960, z: 1.42, g: 215, spots: [[515, 905], [745, 925], [625, 1050]], reg: [626, 960, 300, 212] },
+    plate5: { img: 't2', cx: 626, cy: 960, z: 1.42, g: 215, spots: [[525, 930], [735, 985]], reg: [626, 960, 300, 212], strip: true },
+    table: { img: 't2', cx: 400, cy: 1600, z: 1.25, g: 250, spots: [[260, 1480], [520, 1600], [300, 1760]], all: true },
+    sleeve: { img: 't2', cx: 960, cy: 1800, z: 1.4, g: 185, spots: [[925, 1650], [1010, 1800], [1085, 1950]], reg: [1010, 1830, 250, 380] },
+    leg: { img: 't4', cx: 400, cy: 1760, z: 1.55, g: 135, spots: [[484, 1772], [306, 1772], [395, 1885]], reg: [380, 1780, 300, 240] },
+    ceil: { img: 'ceil', cx: 594, cy: 1056, z: 1, g: 250, spots: [[430, 1050], [700, 1150], [520, 1380]], all: true },
+    apron: { img: 't4', cx: 822, cy: 1230, z: 1.5, g: 135, spots: [[770, 1110], [870, 1230], [790, 1370]], reg: [822, 1240, 190, 310] },
+    sign: { img: 'p_roof', cx: 594, cy: 1200, z: 1, g: 165, spots: [[484, 1120], [976, 1120], [484, 1282], [976, 1282]], pivot: [730, 1200], ovs: function () { return [ovSign(true)]; } },
+    ground: { img: 't7', cx: 360, cy: 1770, z: 1.7, g: 150, spots: [[250, 1745], [470, 1800]], all: true, paper: true },
+    giant: { img: 't7', cx: 800, cy: 1790, z: 1.45, g: 120, spots: [[730, 1790], [880, 1750]], reg: [800, 1795, 300, 185], paper: true },
+    paper: { img: 't7', cx: 304, cy: 1330, z: 1.9, g: 80, spots: [[272, 1270], [336, 1380]], reg: [304, 1330, 115, 150], paper: true },
+    p_pillar: { img: 'p_pillar', cx: 594, cy: 1150, z: 1, g: 260, spots: [[610, 1180]], pivot: [600, 1150], ovs: function () { return [{ n: 'old', at: [585, 700] }, { n: 'old', at: [615, 1640] }]; } },
+    p_window: { img: 'p_window', cx: 594, cy: 1000, z: 1, g: 230, spots: [[850, 1215]], pivot: [610, 930], ovs: function (R) { var c = R.ch[1];
+      return [c === 'B' ? { n: 't2', src: [70, 1390, 520, 520], at: [610, 930], w: 720, ell: true, sh: 1 } : c === 'C' ? { n: 'r2c', at: [610, 980], w: 700, sh: 1 } : { n: 'rev_flip', src: [293, 20, 324, 324], at: [610, 930], w: 640, ell: true, sh: 1, shard: mosaicOn(R) }]; } },
+    p_prop: { img: 'p_prop', cx: 594, cy: 1250, z: 1, g: 220, spots: [[800, 1010]], pivot: [640, 1900], ovs: function (R) { var c = R.ch[3];
+      return [c === 'B' ? { n: 'swing', at: [640, 1010], w: 640, sh: 1 } : c === 'C' ? { n: 'r4c', at: [660, 1330], w: 640, sh: 1 } : { n: 'rev_stool', src: [272, 1195, 396, 690], at: [640, 1500], w: 470, sh: 1, poly: [[0.17, 0], [0.8, 0], [0.8, 0.12], [0.97, 0.2], [0.97, 1], [0, 1], [0, 0.2], [0.17, 0.12]] }]; } },
+    p_roof: { img: 'p_roof', cx: 594, cy: 1200, z: 1, g: 210, spots: [[730, 1200]], pivot: [730, 1200], ovs: function () { return [ovSign(true)]; } }
+  };
+  var SCT = 0.34, GAPT = 32, J = { x: new Spring(900, 22, 0), y: new Spring(900, 22, 0), r: new Spring(700, 16, 0) }, GSH = null;
+  function tgView(T, k) {                             // k = 0(写真 ぜんぶ)〜 1(相手に 寄った)
+    T = T || { cx: BGI.cx, cy: BGI.h / 2, z: 1 }; var s = bgS() * lerp(1, T.z, k), cx = lerp(BGI.cx, T.cx, k), cy = lerp(BGI.h / 2, T.cy, k), ay = lerp(H / 2, H * 0.6, k);
+    return { s: s, ox: clamp(540 - cx * s, W - BGI.w * s, 0), oy: clamp(ay - cy * s, H - BGI.h * s, 0) };
+  }
+  function vx(V, p) { return { x: V.ox + p[0] * V.s, y: V.oy + p[1] * V.s }; }
+  function curV() { return tgView(TG[task.T], 1); }
+  // 其の七 = 店が 少し 傾いている: 絵を 画面の 真ん中で 回して 少し 大きく(角が 欠けない)
+  function camOn(c, a) { if (!a) return; c.translate(540, H / 2); c.rotate(a); c.scale(1.11, 1.11); c.translate(-540, -H / 2); }
+  function camPt(x, y, a) { if (!a) return { x: x, y: y }; var dx = (x - 540) * 1.11, dy = (y - H / 2) * 1.11, co = Math.cos(a), sn = Math.sin(a); return { x: 540 + dx * co - dy * sn, y: H / 2 + dx * sn + dy * co }; }
+  function camInv(x, y, a) { if (!a) return { x: x, y: y }; var dx = x - 540, dy = y - H / 2, co = Math.cos(-a), sn = Math.sin(-a); return { x: 540 + (dx * co - dy * sn) / 1.11, y: H / 2 + (dx * sn + dy * co) / 1.11 }; }
+  // 餃子の 写真の 形(1 回だけ 測る): ネジが 入る点(胴の 下寄り)と、斜めに 進んで 餃子を 抜けるまでの 長さ
+  function gyShape() {
+    if (GSH) return GSH; var im = img.dumpling, w = im.width, h = im.height, cv = mk(w, h), cc = cv.getContext('2d'); cc.drawImage(im, 0, 0); var d = cc.getImageData(0, 0, w, h).data, memo = {};
+    function a(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128; }
+    function ex(x, y) { var k = 0; while (a(x - DRL_S.ax * k, y - DRL_S.ay * k) && k < 600) k += 2; return k; }
+    return (GSH = { ent: function (f) { if (memo[f]) return memo[f]; var x = f * w, y = h - 1, top = 0; while (!a(x, top) && top < h) top++; for (; y > top + 30; y--) if (a(x, y) && ex(x, y) >= 120) break; return (memo[f] = { x: x - w / 2, y: y - h / 2, ex: ex(x, y) }); } });
+  }
+  function pcGeo(T, V, k, d) {
+    var sp = T.spots[k % T.spots.length], P = vx(V, sp), gw = T.g * V.s, q = gw / img.dumpling.width, n = d.slots || d.screws.length, fr = n === 1 ? [0.5] : n === 2 ? [0.4, 0.68] : [0.3, 0.52, 0.74], S2 = gyShape();
+    return { P: P, gw: gw, gh: gw * img.dumpling.height / img.dumpling.width, sc: fr.map(function (f) { var e = S2.ent(f); return { x: P.x + e.x * q, y: P.y + e.y * q, tg: e.ex * q + GAPT }; }) };
+  }
+  // 横から見た ネジ 1 本を 根元から 先まで(軸は 下向きで 描く。呼ぶ側が TH 回す)。(0, 0) = 餃子に 入る点、hgt = 頭の下が 浮いている 高さ、L = 軸の 長さ、y0〜y1 = 見せる 範囲(餃子の 中は 餃子の 写真が 隠す)
+  function screwFull(c, hgt, L, rot, spin, y0, y1) {
+    var S0 = img.screw, k = SCT, hw = SCR.w * k, hh = SCR.headH * k, top = -hgt, tip = Math.min(L, 62), end = top + L - tip, y = top;
+    c.save(); c.beginPath(); c.rect(-90, y0, 180, y1 - y0); c.clip();
+    while (y < end - 0.5) { var seg = Math.min(60, end - y); c.drawImage(S0, 0, 200, SCR.w, seg / k, -hw / 2, y, hw, seg + 0.6); y += seg; }
+    c.drawImage(S0, 0, 661 - tip / k, SCR.w, tip / k, -hw / 2, end, hw, tip);
+    if (spin > 0.05) for (var j = 0; j < 2; j++) { var bx = Math.sin(rot * 0.8 + j * 3.14) * 12; c.fillStyle = 'rgba(255,255,255,' + 0.3 * spin + ')'; c.fillRect(bx - 3, top, 6, L - 10); }
+    if (y0 < top) { c.drawImage(S0, 0, 0, SCR.w, SCR.headH, -hw / 2, top - hh, hw, hh + 0.6);
+      if (spin > 0.05) { c.fillStyle = 'rgba(206,210,214,' + 0.7 * spin + ')'; c.beginPath(); c.ellipse(0, top - hh + 10, 19, 7, 0, 0, 7); c.fill(); } }
+    c.restore();
+  }
+  // 餃子 1 コ + その ネジ。順 = 影 → 相手の 穴と ネジの 下(餃子を 抜けて 相手に 刺さる所)→ 餃子 → ネジの 上と 頭
+  function drawPc(c, T, V, pc, k, live, x, tn) {
+    var d = pc.d, g = pcGeo(T, V, k, d), torn = d.result === 'torn', a = T.strip && d.result && !torn ? clamp((tn - pc.t - 250) / 520, 0, 1) : 0, i, im = torn ? img.dumpling_open : img.dumpling, n = d.screws.length;
+    function each(fn) { for (i = 0; i < n; i++) { var s = d.screws[i], on = live && i === d.i && game.phase === 'drill', hg = on ? -x * PXU : hgtOf(s), v = vis[d.id] && vis[d.id][i], L = s.len * PXU + g.sc[i].tg - 20;
+      c.save(); c.translate(g.sc[i].x, g.sc[i].y); c.rotate(TH + (s.grade === 'loose' && v ? v.tilt * 1.4 : 0)); fn(s, hg, L, on, v, g.sc[i].tg); c.restore(); } }
+    if (a < 1) { var sg = c.createRadialGradient(0, 0, 4, 0, 0, g.gw * 0.56); sg.addColorStop(0, 'rgba(30,18,8,' + 0.62 * (1 - a) + ')'); sg.addColorStop(1, 'rgba(30,18,8,0)'); c.save(); c.translate(g.P.x - 10, g.P.y + g.gh * 0.42); c.scale(1, 0.3); c.fillStyle = sg; c.beginPath(); c.arc(0, 0, g.gw * 0.56, 0, 7); c.fill(); c.restore(); }
+    if (!torn) each(function (s, hg, L, on, v, tg) {
+      if (on && L - hg > tg && !s.tipIn) { s.tipIn = 1; tipPuff = { x: g.sc[i].x - DRL_S.ax * tg, y: g.sc[i].y - DRL_S.ay * tg }; }
+      if (L - hg > tg - 4) { c.save(); c.translate(0, tg); c.rotate(-TH); c.fillStyle = 'rgba(14,8,4,.72)'; c.beginPath(); c.ellipse(0, 0, 17, 8, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 1, 18, 9, 0, 0.2, 2.9); c.stroke(); c.restore(); }
+      screwFull(c, hg, L, on ? drill.rot : (v ? v.rot : i * 1.3), on ? drill.rpm : 0, a > 0 ? -9999 : 0, tg); });
+    if (a < 1) { c.save(); c.globalAlpha = 1 - a * a; c.translate(g.P.x + a * a * 520, g.P.y - Math.sin(a * 3.14) * 150 + g.gh / 2); if (live && !torn) c.scale(1 + (1 - sq.x) * 0.25, sq.x); c.rotate(a * 1.2); c.drawImage(im, -g.gw / 2, -g.gh, g.gw, g.gh); c.restore(); }
+    if (!torn && a === 0) each(function (s, hg, L, on, v, tg) {
+      if (hg <= 2) { var dg = c.createRadialGradient(0, 4, 4, 0, 4, 34); dg.addColorStop(0, 'rgba(70,50,26,.55)'); dg.addColorStop(1, 'rgba(84,62,34,0)'); c.fillStyle = dg; c.beginPath(); c.arc(0, 4, 34, 0, 7); c.fill(); }
+      screwFull(c, hg, L, on ? drill.rot : (v ? v.rot : i * 1.3), on ? drill.rpm : 0, -9999, Math.max(0, -hg + 1)); });
+    if (d.slots && task.gumT) { var gp = g.sc[n], ga = clamp((tn - task.gumT) / 160, 0, 1), gs = 150 * (1.5 - 0.5 * ga); c.drawImage(img.gum, gp.x - gs * 0.5, gp.y - gs * 0.62, gs, gs * img.gum.height / img.gum.width); }
+  }
+  // 写真の 上に 置く 切り抜き(其の六の 看板・其の七の 4 か所 = それまでに 留めた物)。ゆるんだ物(weak)は 傾いて 揺れ、締め直すと 戻る。崩れる(fall)と 落ちる
+  function drawOvs(c, T, V, tn) {
+    var os = T.ovs ? T.ovs(STORY.run, task) : [], fa = task.fallT ? clamp((tn - task.fallT) / 900, 0, 1) : 0, wk = task.weak ? (task.fixT ? Math.max(0, 1 - (tn - task.fixT) / 350) : 1) : 0;
+    os.forEach(function (o, j) {
+      var P = vx(V, o.at), rot = (o.spin ? (task.spinA || 0) : 0) + wk * (0.13 + Math.sin(tn / 420 + j) * 0.035) * (j % 2 ? -1 : 1) + fa * fa * (j % 2 ? -1.1 : 0.9);
+      c.save(); c.translate(P.x + fa * fa * 160 * (j % 2 ? -1 : 1), P.y + wk * 26 + fa * fa * H * 0.75); c.rotate(rot);
+      if (o.n === 'old') {                               // 其の一の ネジ餃子(柱に 留まっている)
+        var gw = 230 * V.s, gh = gw * img.dumpling.height / img.dumpling.width; c.drawImage(img.dumpling, -gw / 2, -gh / 2, gw, gh);
+        [-0.22, 0.04, 0.3].forEach(function (f) { c.save(); c.translate(f * gw, gh * 0.12); c.rotate(TH + (wk ? 0.3 * wk : 0)); screwFull(c, wk ? 44 * wk : -2, 80, 0, 0, -9999, 0.5); c.restore(); });
+      } else {
+        var im = img[o.n], s0 = o.src || [0, 0, im.width, im.height], w = o.w * V.s, h = w * s0[3] / s0[2];
+        if (o.sh) { c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 26; c.shadowOffsetY = 12; }
+        if (o.shard && !task.fixT) { c.shadowColor = 'transparent'; shards(c, im, s0, 0, -h / 2, w, 0.55, true); }
+        else { if (o.poly) { c.beginPath(); o.poly.forEach(function (q, i) { c[i ? 'lineTo' : 'moveTo'](-w / 2 + q[0] * w, -h / 2 + q[1] * h); }); c.closePath(); c.clip(); }
+          if (o.ell) { c.beginPath(); c.ellipse(0, 0, w / 2, h / 2, 0, 0, 7); if (o.sh) { c.fillStyle = '#222'; c.fill(); c.shadowColor = 'transparent'; } c.clip(); } c.drawImage(im, s0[0], s0[1], s0[2], s0[3], -w / 2, -h / 2, w, h); }
+        if (wk > 0.05) { c.shadowColor = 'transparent'; [[-0.3, -0.3], [0.32, 0.28]].forEach(function (q) { c.save(); c.translate(q[0] * w, q[1] * h); c.rotate(TH + 0.35); screwFull(c, 50 * wk, 110, 0, 0, -9999, 0.5); c.restore(); }); }
+      }
+      c.restore();
+    });
+  }
+  // 割れた 皿 = 1 枚の 写真を 4 つに 切って ずらす(k = 0 で 元どおり)
+  var SHARD = [[[0, 0], [0.55, 0], [0.42, 0.5], [0, 0.4]], [[0.55, 0], [1, 0], [1, 0.45], [0.42, 0.5]], [[0, 0.4], [0.42, 0.5], [0.5, 1], [0, 1]], [[0.42, 0.5], [1, 0.45], [1, 1], [0.5, 1]]];
+  function shards(c, im, s0, cx, top, w, k, ell) {
+    s0 = s0 || [0, 0, im.width, im.height]; var h = w * s0[3] / s0[2], x0 = cx - w / 2;
+    SHARD.forEach(function (P, j) { var mx = 0, my = 0; P.forEach(function (q) { mx += q[0] / 4; my += q[1] / 4; });
+      c.save(); c.translate((mx - 0.5) * 90 * k, (my - 0.5) * 80 * k); c.translate(x0 + mx * w, top + my * h); c.rotate((j % 2 ? 1 : -1) * 0.09 * k); c.translate(-(x0 + mx * w), -(top + my * h));
+      c.beginPath(); P.forEach(function (q, i) { c[i ? 'lineTo' : 'moveTo'](x0 + q[0] * w, top + q[1] * h); }); c.closePath(); c.clip(); if (ell) { c.beginPath(); c.ellipse(cx, top + h / 2, w / 2, h / 2, 0, 0, 7); c.clip(); }
+      c.drawImage(im, s0[0], s0[1], s0[2], s0[3], x0, top, w, h); c.restore(); });
+  }
+  // 立ち退きの 紙(写真は 白紙。字は ここで 書く)
+  function paperText(c, V) {
+    var P = vx(V, [304, 1326]), u = V.s; c.save(); c.translate(P.x, P.y); c.rotate(-0.012); c.globalCompositeOperation = 'multiply'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(30,24,20,.9)'; c.font = '900 ' + (JA ? 34 : 24) * u + 'px ' + FONT_UI; c.fillText(T('立ち退き', 'EVICTION'), 0, -70 * u); c.fillText(T('通知', 'NOTICE'), 0, -28 * u);
+    c.fillStyle = 'rgba(30,24,20,.55)'; for (var i = 0; i < 4; i++) c.fillRect(-56 * u, (10 + i * 16) * u, (i === 3 ? 70 : 112) * u, 4 * u);
+    c.strokeStyle = 'rgba(190,30,24,.85)'; c.lineWidth = 4 * u; c.beginPath(); c.arc(40 * u, 88 * u, 18 * u, 0, 7); c.stroke(); c.restore();
+  }
+  function drawPhoto(c, T, V, jx, jy) { var m = jx || jy ? 34 : 0; c.drawImage(img[T.img], V.ox - m + (jx || 0), V.oy - m + (jy || 0), BGI.w * V.s + m * 2, BGI.h * V.s + m * 2); }
+  function drawParts(c, tn, dt) {
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i], a = (tn - p.t0) / p.life; if (a >= 1) { if (p.k === 'bit' && stains.length < 60 && !(task && task.view === 'tg')) stains.push({ x: p.x, y: p.y, r: p.r, col: p.col }); parts.splice(i, 1); continue; }
+      if (p.k === 'flour') { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; var rr2 = p.r * (1 + a * 1.6), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr2); g.addColorStop(0, 'rgba(255,253,246,' + 0.5 * (1 - a) + ')'); g.addColorStop(1, 'rgba(255,253,246,0)'); c.fillStyle = g; c.fillRect(p.x - rr2, p.y - rr2, rr2 * 2, rr2 * 2); }
+      else { p.vy += 2400 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.fy && p.vy > 0) { p.y = p.fy; p.vx *= 0.8; p.vy = 0; } c.fillStyle = p.col; c.beginPath(); c.ellipse(p.x, p.y, p.r, p.r * 0.55, p.r * 1.7, 0, 7); c.fill(); c.fillStyle = 'rgba(60,30,10,.18)'; c.beginPath(); c.ellipse(p.x + 1, p.y + p.r * 0.2, p.r * 0.8, p.r * 0.3, p.r * 1.7, 0, 7); c.fill(); }
+    }
+  }
+  // ---- 相手に 留める 絵(task.view = tg)。drawBench の 代わり ----
+  function drawTarget(tn, dt) {
+    var c = fx, Tg = TG[task.T], V = curV(), d = game.cur, i, tg = tn - T0 - (fake != null ? 0 : 24);
+    var drilling = st === 'PLAY' && game.phase === 'drill', x = drilling ? game.depth(tg) : 0, gear = game.gear(), fe = drilling && game.feinting(tg);
+    var loadK = drilling ? (fe ? 0.9 : clamp(x / 0.03, 0, 1)) : 0, rpmT = drilling ? clamp((tg - game.t0) / K.SPIN_MS, 0, 1) : 0;
+    drill.rpm = rpmT > drill.rpm ? rpmT : Math.max(rpmT, drill.rpm - dt / 0.16);
+    drill.rot += dt * drill.rpm * 46 * (drilling ? game.g0 : gear) * (1 - 0.55 * loadK);
+    drillSound(drill.rpm, loadK, drilling ? game.g0 : gear);
+    if (drilling) {
+      if (x >= 0 && !contactSeen) { contactSeen = true; var p0 = scrXY(d, d.i); puff(p0.x, p0.y, 4, 110); }
+      if (fe && !task.feSeen) { task.feSeen = 1; hintEl.firstChild.textContent = T('まだ。木が 止めただけ', 'Not yet. That was just the wood.'); hintEl.classList.add('on'); }
+      if (tn - hapT > (x >= 0 || fe ? 60 : 110)) { hapT = tn; haptic(x >= 0 || fe ? 'load' : 'spin'); }
+      sq.t = 1 - clamp(x, 0, 0.2) * 0.5;
+    } else sq.t = 1;
+    sq.step(dt); J.x.step(dt); J.y.step(dt); J.r.step(dt);
+    if (task.spin) { task.spinA = (task.spinA || 0) + dt * task.spin; if (task.fixT) task.spin = Math.max(0, task.spin - dt * 9); }
+    var jx = J.x.x, jy = J.y.x, pv = Tg.pivot ? vx(V, Tg.pivot) : Tg.reg ? vx(V, Tg.reg) : { x: 540, y: H * 0.6 };
+    c.save(); camOn(c, task.tilt);
+    if (Tg.all) drawPhoto(c, Tg, V, jx, jy); else drawPhoto(c, Tg, V);
+    if (Tg.paper) { c.save(); if (Tg.all) c.translate(jx, jy); paperText(c, V); c.restore(); }
+    c.save(); c.translate(jx, jy); c.translate(pv.x, pv.y); c.rotate(J.r.x); c.translate(-pv.x, -pv.y);
+    if (Tg.reg) { c.save(); c.beginPath(); c.ellipse(pv.x, pv.y, Tg.reg[2] * V.s, Tg.reg[3] * V.s, 0, 0, 7); c.clip(); drawPhoto(c, Tg, V); if (Tg.paper) paperText(c, V); c.restore(); }
+    drawOvs(c, Tg, V, tn);
+    var spun = Tg.pivot && task.spinA && task.T === 'sign', fa = task.fallT ? clamp((tn - task.fallT) / 900, 0, 1) : 0;
+    c.save(); if (spun) { c.translate(pv.x, pv.y); c.rotate(task.spinA); c.translate(-pv.x, -pv.y); } if (fa) { c.translate(fa * fa * 120, fa * fa * H * 0.75); }
+    for (i = 0; i < pcs.length; i++) drawPc(c, Tg, V, pcs[i], i, false, 0, tn);
+    var live = d && d.result == null; if (live) drawPc(c, Tg, V, { d: d, t: tn }, pcs.length, true, x, tn);
+    c.restore(); c.restore(); c.restore();
+    // ドリル(右上から。ビットの先 = ネジの 頭)
+    var hx = 800, hy = H * 0.34;
+    if (live) { var g = pcGeo(Tg, V, pcs.length, d), cur = Math.min(d.i, d.screws.length - 1), hg = drilling ? -x * PXU : hgtOf(d.screws[cur]), hh2 = hg + SCR.headH * SCT + 3, q = camPt(g.sc[cur].x + jx + DRL_S.ax * hh2, g.sc[cur].y + jy + DRL_S.ay * hh2, task.tilt); hx = q.x; hy = q.y; }
+    drill.lift.t = drilling ? 0 : 60; drill.lift.step(dt); drill.x.t = hx; drill.y.t = hy; drill.x.step(dt); drill.y.step(dt); if (drilling) { drill.x.x = hx; drill.y.x = hy; }
+    var wx = drill.rpm * (Math.sin(tn / 9) * 1.6 + Math.sin(tn / 3.7) * 0.9) * (1 + loadK), wy = drill.rpm * Math.sin(tn / 5.3) * 1.2 * (1 + loadK * 1.5), lf = Math.max(0, drill.lift.x);
+    if (!task.fallT) drawDrillSide(c, drill.x.x + wx + DRL_S.ax * lf, drill.y.x + wy + DRL_S.ay * lf);
+    if (tipPuff) { var tq = camPt(tipPuff.x + jx, tipPuff.y + jy, task.tilt); puff(tq.x, tq.y, 5, 130); haptic('ok'); tipPuff = null; }   // ネジの 先が 相手に 入った
+    drawParts(c, tn, dt); drawPops(c, tn);
+    if (st === 'PLAY') drawHud(c, tn);
+  }
+  var tipPuff = null;
+  function drawPlay(tn, dt) { if (task && task.view === 'tg') drawTarget(tn, dt); else drawBench(tn, dt); }
+  // ---- 3 択 = 画面に 並んだ 相手を じかに タップ(選ぶ = 狙う)。選ぶと その相手へ 寄っていく ----
+  function startChoice(s, tn) { var D = STG[S].choice; choice = { D: D, t0: tn, pick: null, pt: 0 }; task = null; st = 'CHOICE'; hintEl.firstChild.textContent = T(D.ask[0], D.ask[1]); hintEl.classList.add('on'); bossEl.classList.remove('on'); if (PICK[S]) choose(PICK[S], tn + 350); }
+  function choose(k, at) { if (st !== 'CHOICE' || !choice || choice.pick || !choice.D.opts[k]) return; choice.pick = k; choice.pt = at || now(); STORY.run.ch[S] = k; play('click'); haptic('ui'); hintEl.classList.remove('on'); }
+  function zoneScr(k) { var z = choice.D.opts[k].zone, V = tgView(null, 0), p = camPt(V.ox + z[0] * V.s, V.oy + z[1] * V.s, choice.D.tilt); return { x: p.x, y: p.y, rx: z[2] * V.s, ry: z[3] * V.s }; }
+  function choiceTap(p) {
+    if (!choice || choice.pick) return; var best = null, bd = 1.2;
+    ['A', 'B', 'C'].forEach(function (k) { var z = zoneScr(k), d = Math.hypot((p.x - z.x) / z.rx, (p.y - z.y) / z.ry); if (d < bd) { bd = d; best = k; } }); if (best) choose(best);
+  }
+  function drawChoice(tn) {
+    var c = fx, D = choice.D, pk = choice.pick, O = pk ? D.opts[pk] : null, k = pk ? clamp((tn - choice.pt) / 650, 0, 1) : 0, e = RM ? (k > 0.5 ? 1 : 0) : k * k * (3 - 2 * k), V = tgView(O ? (O.zv || TG[O.T]) : null, e);
+    c.save(); camOn(c, D.tilt); c.drawImage(img[D.img], V.ox, V.oy, BGI.w * V.s, BGI.h * V.s); if (D.img === 't7') paperText(c, V); c.restore();
+    if (pk && tn < choice.pt) return;
+    ['A', 'B', 'C'].forEach(function (id, j) {
+      if (pk && pk !== id) return; var z = zoneScr(id), o = D.opts[id], pu = RM ? 0 : Math.sin(tn / 260 + j * 2.1) * 0.5 + 0.5, al = pk ? 1 - e : 1; if (al <= 0) return;
+      c.save(); c.globalAlpha = al; c.lineWidth = 7; c.strokeStyle = 'rgba(255,255,255,' + (0.55 + 0.4 * pu) + ')'; c.setLineDash([26, 18]); c.lineDashOffset = -tn / 40; c.beginPath(); c.ellipse(z.x, z.y, z.rx + pu * 8, z.ry + pu * 8, 0, 0, 7); c.stroke(); c.setLineDash([]);
+      c.font = '900 46px ' + FONT_UI; c.textAlign = 'center'; c.textBaseline = 'middle'; var tx = T(o.name[0], o.name[1]), tw = c.measureText(tx).width + 56, lx = clamp(z.x, tw / 2 + 20, W - tw / 2 - 20), ly = clamp(z.y - z.ry - 52, 150, H - 420);
+      c.fillStyle = RED; rr(c, lx - tw / 2, ly - 38, tw, 76, 10); c.fill(); c.fillStyle = '#fff'; c.fillText(tx, lx, ly + 2); c.restore();
+    });
+  }
+  // ---- 場面を 進める ----
+  function startScene(tn) { sceneRes = { l: false, t: false }; sceneGags = []; choice = null; task = null; pcs = []; steps = STG[S].steps(STORY.run).slice(); si = -1; nextStep(tn); }
+  function nextStep(tn) {
+    for (;;) {
+      si++; var s = steps[si]; if (!s) return startReveal(tn);
+      if (typeof s === 'function') { var r = s(STORY.run); steps.splice.apply(steps, [si, 1].concat(r ? [].concat(r) : [])); si--; continue; }
+      if (s.k === 'beat') return startBeat(s, tn);
+      if (s.k === 'choice') return startChoice(s, tn);
+      return startTask(s, tn);
+    }
+  }
+  function startTask(s, tn) {
+    task = s; choice = null; pcs = []; T0 = tn; parts = []; pops = []; leaving = []; stains = []; tray = []; gagQ = null; contactSeen = false;
+    SET_MODE_STAGE = s.view === 'tg' ? 'side' : null; setMode();
+    game = new G.Game(seed + si * 7, JSON.parse(JSON.stringify(s.cfg))); vis = {}; vis[0] = { inT: tn - 1000 };
+    drill.away = 0; drill.gearK.t = 0; drill.gearK.x = 0; drill.rpm = 0; sq.t = 1; sq.x = 1; handA.x = 0; handA.v = 0; J.x.x = J.y.x = J.r.x = 0; J.x.v = J.y.v = J.r.v = 0;
+    if (s.view === 'tg') { drill.x.x = 1300; drill.y.x = H * 0.2; }
+    st = 'PLAY'; menuHung = false; if (game.gear() > 1) { drill.gearK.t = 1; if (!s.n || s.n === 1) { hiFlash = tn + 300; play('gear'); } }
+    var hw = s.how || (s.n > 1 ? null : MAT[s.mat].how); if (hw) { hintEl.firstChild.textContent = T(hw[0], hw[1]); hintEl.classList.add('on'); } else hintEl.classList.remove('on');
+    if (s.say) { say(T(s.say[0], s.say[1]), 2400); play('boss'); }
+    drawBg(); nativeScreen('play');
+  }
+  function taskDone(tn) {
+    var o = { l: game.opened > 0, t: game.tears > 0 }; sceneRes.l = sceneRes.l || o.l; sceneRes.t = sceneRes.t || o.t;
+    if (task.after) { var ins = task.after(STORY.run, o); if (ins) steps.splice.apply(steps, [si + 1, 0].concat(ins)); }
+    nextStep(tn);
+  }
+  // ---- 新しい 事件・前ふり(GAGX)。写真を 組んで 動かす ----
+  function pic(c, name, z, fy) { fullBg(c, name, z || 1, 540, fy == null ? H * 0.4 : fy); }
+  function tiltPlate(c, a, open, u, tn) {            // 其の二の はじめ: 客が 皿を 傾ける。餃子が すべる(open = 餡だけ 落ちる)
+    var V = tgView(null, 0), P = vx(V, [626, 960]), rx = 300 * V.s, ry = 212 * V.s, i;
+    c.drawImage(img.t2, V.ox, V.oy, BGI.w * V.s, BGI.h * V.s);
+    c.save(); c.beginPath(); c.ellipse(P.x, P.y + 14 * V.s, rx + 16 * V.s, ry + 22 * V.s, 0, 0, 7); c.clip(); c.drawImage(img.t2, 93, 1513, 414, 414, P.x - rx * 1.2, P.y - rx * 1.2, rx * 2.4, rx * 2.4); c.restore();   // 元の 皿の 所 = 机の 赤(写真の 空いた所)
+    c.save(); c.translate(P.x, P.y); c.rotate(-0.3 * a); c.scale(1, 1 - 0.3 * a); c.translate(0, -70 * a);
+    c.save(); c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, 7); c.clip(); c.drawImage(img.t2, V.ox - P.x, V.oy - P.y, BGI.w * V.s, BGI.h * V.s); c.restore();
+    for (i = 0; i < 3; i++) { var sl = open ? a * 30 : a * a * (330 + i * 40), gw = 190 * V.s, im = open && a > 0.55 ? img.dumpling_open : img.dumpling, gh = gw * im.height / im.width;
+      c.save(); c.translate((i - 1) * 150 * V.s - sl, (i === 1 ? 50 : -30) * V.s + sl * 0.2); c.rotate(open ? 0 : -a * (0.5 + i * 0.3)); c.drawImage(im, -gw / 2, -gh / 2, gw, gh);
+      if (!open || a < 0.55) [-0.2, 0.05, 0.3].forEach(function (f) { c.drawImage(img.head, f * gw - 14, -gh * 0.42 + Math.abs(f - 0.05) * 60 - 14 - (open ? 12 : 0), 28, 28); });
+      c.restore(); }
+    c.restore();
+    if (open && a > 0.55) for (i = 0; i < 9; i++) { var b = clamp((u - 900 - i * 60) / 500, 0, 1); if (b <= 0) continue; c.fillStyle = porkPat(c); c.beginPath(); c.ellipse(P.x - 200 * V.s - b * 160 + (i % 3) * 70, P.y + 60 * V.s + b * b * 330 * V.s + (i % 2) * 46, 46, 34, i, 0, 7); c.fill(); }
+  }
+  var GAGX = {
+    tilt: function (c, g, u, tn) {
+      var a = RM ? 1 : clamp((u - 350) / 700, 0, 1); a = a * a * (3 - 2 * a); tiltPlate(c, a, false, u, tn);
+      if (u > 350 && !g.hit) { g.hit = 1; play('slide'); haptic('plate'); } onoma(c, T('ザザー', 'SLIDE'), 300, H * 0.26, 130, -0.12, g.t0 + 600, tn);
+      if (u > 1150 && !g.said) { g.said = 1; play('plop'); lowSay(T('客「……落ちた」', 'Customer: "...They fell off."'), 1600); }
+    },
+    an: function (c, g, u, tn) {
+      var a = RM ? 1 : clamp((u - 350) / 700, 0, 1); a = a * a * (3 - 2 * a); tiltPlate(c, a, true, u, tn);
+      if (u > 350 && !g.hit) { g.hit = 1; play('slide'); haptic('plate'); } if (u > 950 && g.hit < 2) { g.hit = 2; play('splat'); haptic('plop'); }
+      onoma(c, T('ボトッ', 'PLOP'), 300, H * 0.26, 130, -0.12, g.t0 + 950, tn);
+      if (u > 1500 && !g.said) { g.said = 1; lowSay(T('客「……皮定食」', 'Customer: "...The skins-only set."'), 2400); }
+    },
+    platego: function (c, g, u, tn) {
+      pic(c, 'shop', 1.1, 0); dim(c, 0.2); var a = clamp((u - 900) / 1300, 0, 1), bob = Math.abs(Math.sin(u / 130)) * (a > 0 ? 26 : 0);
+      cutAt(c, 'r2c', 540 + a * a * 1150, H * 0.12 - bob, 980);
+      if (a > 0 && Math.floor(u / 260) !== g.stp) { g.stp = Math.floor(u / 260); play('plate'); } onoma(c, T('スタスタ', 'TAP TAP'), 280, H * 0.2, 120, -0.1, g.t0 + 1000, tn);
+      if (u > 1500 && !g.said) { g.said = 1; lowSay(T('大将「皿代や」', 'Chef: "That\'s a plate on your bill."'), 2400); }
+    },
+    swing: function (c, g, u, tn) {
+      pic(c, 'bg_stool', 1.1, H * 0.5); dim(c, 0.5); var im = img.swing, w = 700, h = im.height * w / im.width, an = RM ? 0.05 : Math.sin(u / 520) * 0.2;
+      if (!RM && Math.floor((u + 810) / 1634) !== g.sw) { g.sw = Math.floor((u + 810) / 1634); play('slide'); }
+      c.save(); c.translate(540, -60); c.rotate(an); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 30; c.shadowOffsetY = 20; c.drawImage(im, -w / 2, 0, w, h); c.restore();
+      onoma(c, T('キイ…キイ…', 'CREAK…'), 800, H * 0.2, 96, 0.1, g.t0 + 300, tn, '#fff3d6');
+      if (u > 500 && g.said < 1) { g.said = 1; lowSay(T('大将「……空いとったから」', 'Chef: "...It was free."'), 1500); }
+      if (u > 2100 && g.said < 2) { g.said = 2; lowSay(T('大将「……揺れながら 聞け」', 'Chef: "...Take the order while I swing."'), 2400); }
+    },
+    chair: function (c, g, u, tn) {
+      var ch = STORY.run.ch[3], n = ch === 'B' ? 'r4b' : ch === 'C' ? 'r4c' : 'rev_stool', im = img[n], w = ch === 'B' ? 620 : 700, h = im.height * w / im.width, a = clamp((u - 700) / 420, 0, 1), s1 = a >= 1 ? shk(tn, g.t0 + 1120, 26, 380) : { x: 0, y: 0 }, i;
+      c.save(); c.translate(s1.x, s1.y); pic(c, ch === 'B' ? 't4' : 'bg_stool', 1.05, H * 0.5); dim(c, 0.4);
+      var top = ch === 'B' ? -60 : H * 0.94 - h, drop = a * a * (ch === 'B' ? H * 0.34 : 150);
+      c.save(); c.translate(540, top + h + drop); c.rotate(a * a * (ch === 'B' ? 0.1 : 0.3)); c.drawImage(im, -w / 2, -h, w, h); c.restore();
+      if (a >= 1) for (i = 0; i < 7; i++) { var b = (u - 1120) / 700, an = -0.4 - i * 0.39; spinGyoza(c, 540 + Math.cos(an) * b * 520, H * 0.8 + Math.sin(an) * b * 620 + b * b * 700, 150, b * 9 + i, 0.6); }
+      c.restore();
+      if (a >= 1 && !g.hit) { g.hit = 1; play('bonk'); play('tear'); haptic('bad'); for (i = 0; i < 16; i++) puff(540 + (i - 8) * 50, H * 0.86, 1, 240); }
+      drawParts(c, tn, 0.016); onoma(c, T('ガシャーン', 'CRASH!'), 540, H * 0.22, 150, -0.08, g.t0 + 1120, tn);
+      if (u > 1600 && !g.said) { g.said = 1; lowSay(T('大将「……其の四の 椅子や」', 'Chef: "...That\'s the stool from Part 4."'), 2400); }
+    },
+    mosaic: function (c, g, u, tn) {
+      var a = clamp((u - 600) / 240, 0, 1), b = clamp((u - 1500) / 500, 0, 1), k = a * (1 - 0.72 * b * b * (3 - 2 * b)), s1 = a > 0 ? shk(tn, g.t0 + 600, 18, 320) : { x: 0, y: 0 }, im = img.rev_screws, w = 900, top = H * 0.36;
+      c.save(); c.translate(s1.x, s1.y); pic(c, 'shop', 1.2, H * 0.5); dim(c, 0.3); shards(c, im, null, 540, top, w, k); c.restore();
+      if (a > 0 && !g.hit) { g.hit = 1; play('tear'); play('plate'); haptic('tear'); }
+      if (b >= 1) [[0.42, 0.5], [0.5, 0.2], [0.2, 0.45], [0.72, 0.47], [0.47, 0.8]].forEach(function (q, j) { var gw = 150, gh = gw * img.dumpling.height / img.dumpling.width, x = 540 - w / 2 + q[0] * w, y = top + q[1] * w * im.height / im.width; c.save(); c.translate(x, y); c.rotate(j * 1.3); c.drawImage(img.dumpling, -gw / 2, -gh / 2, gw, gh); c.drawImage(img.head, -34, -8, 26, 26); c.drawImage(img.head, 10, -8, 26, 26); c.restore(); });
+      if (b >= 1 && g.hit < 2) { g.hit = 2; play('perfect'); haptic('perfect'); }
+      onoma(c, T('パリーン', 'CRACK!'), 540, H * 0.24, 150, -0.08, g.t0 + 600, tn);
+      if (u > 2050 && !g.said) { g.said = 1; lowSay(T('大将「……モザイクや」', 'Chef: "...It\'s a mosaic now."'), 2400); }
+    },
+    ceiling: function (c, g, u, tn, dt) {
+      if (u < 520) { drawPlay(tn, dt); var a = u / 520; c.save(); c.translate(g.gx, g.gy - 60 - a * a * (g.gy + 300)); c.drawImage(img.screw, -34, -100, 68, 204); c.restore(); onoma(c, T('ズドン!', 'BLAM!'), 540, H * 0.3, 140, -0.1, g.t0 + 40, tn); if (!g.hit) { g.hit = 1; play('tear'); haptic('tear'); } return; }
+      var s1 = shk(tn, g.t0 + 520, 22, 340), hx = 600, hy = H * 0.4, b = clamp((u - 1750) / 520, 0, 1), i;
+      c.save(); c.translate(s1.x, s1.y); pic(c, 'ceil', 1.2, H * 0.4); c.fillStyle = 'rgba(255,214,160,.16)'; c.fillRect(-40, -40, W + 80, H + 80); c.fillStyle = 'rgba(8,5,3,.92)'; c.beginPath(); c.ellipse(hx, hy, 30, 23, 0, 0, 7); c.fill();
+      for (i = 0; i < 5; i++) { c.strokeStyle = 'rgba(8,5,3,.8)'; c.lineWidth = 4; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(i * 1.3 + 0.4) * (60 + i * 14), hy + Math.sin(i * 1.3 + 0.4) * (50 + i * 9)); c.stroke(); }
+      c.restore();
+      if (g.hit < 2) { g.hit = 2; play('bonk'); for (i = 0; i < 12; i++) puff(hx + (i - 6) * 14, hy + 20, 1, 160); }
+      if (u < 1750) { var w = Math.sin(clamp((u - 520) / 220, 0, 1) * Math.PI) * 18; c.save(); c.translate(hx, hy); c.rotate(Math.PI + 0.12); c.drawImage(img.screw, 0, 0, SCR.w, 330, -66, -180 - w, 132, 198); c.restore(); }
+      else { var sc = 1 + b * 2.2; c.save(); c.translate(hx - b * 40, hy + b * b * H * 0.7); c.rotate(Math.PI + 0.12 + b * 2.5); c.scale(sc, sc); c.drawImage(img.screw, -44, -260, 88, 264); c.restore(); if (b >= 1 && g.hit < 3) { g.hit = 3; play('kaan'); haptic('bad'); } }
+      drawParts(c, tn, dt || 0.016); onoma(c, T('ミシッ', 'CRACK'), 300, H * 0.26, 120, -0.1, g.t0 + 560, tn);
+      if (u > 1250 && !g.said) { g.said = 1; lowSay(T('上の階の声「返すで」', 'Voice upstairs: "Here. Yours."'), 2200); }
+    },
+    kekkai: function (c, g, u, tn, dt) {
+      if (u < 480) { drawPlay(tn, dt); var a = u / 480; for (var i = 0; i < 8; i++) { var an = i * 0.785 + a * 2; spinGyoza(c, g.gx + Math.cos(an) * a * 520, g.gy + Math.sin(an) * a * 520, 170, an * 3, 0.5); } if (!g.hit) { g.hit = 1; play('tear'); haptic('tear'); } return; }
+      var z = RM ? 1.05 : lerp(1.3, 1.05, ease((u - 480) / 900)), s1 = shk(tn, g.t0 + 480, 16, 300); c.save(); c.translate(s1.x, s1.y); pic(c, 'kekkai', z, H * 0.45); c.restore();
+      if (g.hit < 2) { g.hit = 2; play('gong'); }
+      onoma(c, T('ビーン', 'TWANG'), 540, H * 0.2, 150, -0.06, g.t0 + 520, tn);
+      if (u > 1200 && !g.said) { g.said = 1; lowSay(T('大将「……結界や」', 'Chef: "...A sacred barrier."'), 2400); }
+    },
+    signspin: function (c, g, u, tn, dt) {
+      task.spin = RM ? 0.6 : Math.min(7, u / 180); drawTarget(tn, dt); if (!g.hit) { g.hit = 1; play('prop'); }
+      onoma(c, T('クルクル', 'WHIRR'), 540, H * 0.3, 140, -0.08, g.t0 + 300, tn);
+      if (u > 1100 && !g.said) { g.said = 1; lowSay(T('大将「……電気代 浮くな」', 'Chef: "...That\'ll save on electricity."'), 2400); }
+    },
+    gum: function (c, g, u, tn, dt) {
+      drawTarget(tn, dt); var a = ease((u - 200) / 380), cr = cutAt(c, 'chef', 250, lerp(H + 40, H - 760, a), 620);
+      if (u > 1100 && !task.gumT) { task.gumT = tn; play('splat'); haptic('plop'); J.y.v += 500; }
+      onoma(c, T('ペタ', 'SPLAT'), 540, H * 0.3, 150, -0.1, g.t0 + 1100, tn, '#bfe6c2');
+      if (u > 500 && g.said < 1) { g.said = 1; lowSay(T('大将「ネジが 足りん。……ガムや」', 'Chef: "We\'re out of screws. ...Gum."'), 1300); }
+      if (u > 1750 && g.said < 2) { g.said = 2; lowSay(T('大将「……今回だけや」', 'Chef: "...Just this once."'), 2400); }
+    },
+    notice: function (c, g, u, tn) {
+      var a = clamp((u - 1250) / 700, 0, 1), an = (RM ? a : a * a * (3 - 2 * a)) * 0.045, s1 = u > 1250 && u < 2100 ? { x: Math.sin(tn / 19) * 7, y: Math.cos(tn / 23) * 5 } : { x: 0, y: 0 }, V = tgView(null, 0), pa = clamp((u - 350) / 160, 0, 1);
+      c.save(); c.translate(s1.x, s1.y); camOnA(c, an); c.drawImage(img.bg_front, V.ox, V.oy, BGI.w * V.s, BGI.h * V.s);
+      if (pa > 0) { var P = vx(V, [304, 1330]), k = lerp(2.2, 1, pa); c.save(); c.translate(P.x, P.y); c.scale(k, k); c.translate(-P.x, -P.y); c.globalAlpha = pa; c.drawImage(img.t7, 190, 1180, 230, 300, V.ox + 190 * V.s, V.oy + 1180 * V.s, 230 * V.s, 300 * V.s); paperText(c, V); c.restore(); }
+      c.restore();
+      if (pa >= 1 && !g.hit) { g.hit = 1; play('splat'); haptic('plate'); } if (u > 1250 && g.hit < 2) { g.hit = 2; play('gong'); haptic('bad'); }
+      onoma(c, T('ペタッ', 'SLAP'), 620, H * 0.52, 120, 0.08, g.t0 + 510, tn, '#fff3d6'); onoma(c, T('ゴゴゴ…', 'RUMBLE…'), 540, H * 0.2, 140, -0.06, g.t0 + 1300, tn);
+      if (u > 2000 && !g.said) { g.said = 1; lowSay(T('大将「……傾いた。4 か所 締め直せ」', 'Chef: "...It\'s leaning. Re-tighten four spots."'), 2400); }
+    },
+    collapse: function (c, g, u, tn, dt) {
+      if (!task.fallT) { task.fallT = tn; play('tear'); haptic('bad'); } var s1 = shk(tn, g.t0, 22, 700); c.save(); c.translate(s1.x, s1.y); drawTarget(tn, dt); c.restore();
+      if (u > 650 && !g.hit) { g.hit = 1; play('bonk'); haptic('tear'); for (var i = 0; i < 14; i++) puff(200 + i * 50, H * 0.9, 1, 260); }
+      onoma(c, T('ガラガラ', 'CRUMBLE'), 540, H * 0.3, 150, -0.08, g.t0 + 200, tn);
+      if (u > 900 && !g.said) { g.said = 1; lowSay(T('大将「……' + PTN[task.pt][0] + 'が 落ちた。次や」', 'Chef: "...There goes the ' + PTN[task.pt][1].toLowerCase() + '. Next."'), 1800); }
+    }
+  };
+  function camOnA(c, a) { if (!a) return; c.translate(540, H / 2); c.rotate(a); var k = 1 + 0.11 * a / 0.045; c.scale(k, k); c.translate(-540, -H / 2); }
+  // ---- できた物(場面の 終わり)。写真 + 一言 + この場面の 事件 ----
   function startReveal(tn) {
-    st = 'REVEAL'; rv = { t0: tn, shown: false }; drillSound(0, 0, 1); hintEl.classList.remove('on'); bossEl.classList.remove('on');
-    play('gong'); play('clear'); haptic('clear'); STORY.made[S] = true; if (S + 1 > STORY.at) STORY.at = Math.min(S + 1, STG.length - 1); if (S === STG.length - 1) STORY.fin = true; saveStory();
-    if (STG[S].id === 'gyoza') menuHung = true;
+    var R = STORY.run, D = STG[S]; R.res[S] = { l: sceneRes.l, t: sceneRes.t }; R.res.length = S + 1; for (var k in R.ch) if (+k > S) delete R.ch[k];
+    st = 'REVEAL'; rv = { t0: tn, shown: false, r: D.rev(R, sceneRes) }; drillSound(0, 0, 1); hintEl.classList.remove('on'); bossEl.classList.remove('on');
+    play('gong'); play('clear'); haptic('clear'); STORY.made[S] = true; if (S + 1 > STORY.at) STORY.at = Math.min(S + 1, STG.length - 1);
+    if (S === STG.length - 1) { STORY.fin = true; STORY.ends[rv.r.end] = (STORY.ends[rv.r.end] || 0) + 1; } saveStory();
   }
   function revBox(c) { c.fillStyle = '#1a0c07'; c.fillRect(0, 0, W, H); }
   function drawReveal(tn) {
-    var c = fx, D = STG[S], u = tn - rv.t0, z = RM ? 1 : lerp(1.07, 1, ease(u / 650)) + u * 0.000008, r, i;
+    var c = fx, r = rv.r, u = tn - rv.t0, z = RM ? 1 : lerp(1.07, 1, ease(u / 650)) + u * 0.000008, p = r.pic, im, w, h;
     c.clearRect(0, 0, W, H); revBox(c);
     c.save(); c.translate(540, H * 0.35); c.scale(z, z); c.translate(-540, -H * 0.35);
-    if (D.rev === 'tray') {
-      fullBg(c, 'kitchen', 1, 0, 0, -H * 0.2); var shut = tray.filter(function (t) { return t.d && t.d.result === 'closed'; }), P = plateC();
-      shut.forEach(function (t, j) { var a = j / Math.max(1, shut.length), x = P.x + Math.cos(j * 2.3) * (j ? 150 : 0), y = P.y - H * 0.2 + Math.sin(j * 2.3) * (j ? 90 : 0) - 40; c.save(); c.translate(x, y); c.rotate(Math.sin(j * 7.3) * 0.2); c.drawImage(t.cv, -190, -126, 380, 252); c.restore(); });
+    if (p === 'tray') {                                 // ゆるい 餃子も 頭を 浮かせたまま 皿に(伏線)
+      fullBg(c, 'kitchen', 1, 0, 0, -H * 0.2); var all = tray.filter(function (t) { return t.d; }), P = plateC();
+      all.forEach(function (t, j) { var x = P.x + Math.cos(j * 2.3) * (j ? 150 : 0), y = P.y - H * 0.2 + Math.sin(j * 2.3) * (j ? 90 : 0) - 40; c.save(); c.translate(x, y); c.rotate(Math.sin(j * 7.3) * 0.2); c.drawImage(t.cv, -190, -126, 380, 252); c.restore(); });
       cutAt(c, 'chef', 900, H * 0.06, 560);
-    } else if (D.rev === 'flip') { fullBg(c, 'shop', 1.1, 540, 0); cutAt(c, 'rev_flip', 540, H * 0.07, 980); }
-    else if (D.rev === 'hedgehog') { fullBg(c, 'kitchen', 1, 0, 0, -H * 0.2); cutAt(c, 'rev_hedgehog', 540, H * 0.3, 980); cutAt(c, 'chef', 960, H * 0.02, 440); }
-    else if (D.rev === 'stool') { fullBg(c, 'bg_stool', 1, 0, 0); dim(c, 0.35); var sh2 = c.createRadialGradient(540, H * 0.73, 10, 540, H * 0.73, 330); sh2.addColorStop(0, 'rgba(0,0,0,.55)'); sh2.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh2; c.fillRect(200, H * 0.64, 680, 200); cutAt(c, 'rev_stool', 540, H * 0.03, 700); }
-    else if (D.rev === 'screws') { fullBg(c, 'shop', 1.1, 540, 0); cutAt(c, 'cust', 640, H * 0.1, 860); cutAt(c, 'rev_screws', 430, H * 0.43, 700); }
-    else if (D.rev === 'sign') {
-      fullBg(c, 'shop', 1, 0, 0); var sw = 820, shh = img.sign.height * sw / img.sign.width, sy = H * 0.17;
-      c.save(); c.translate(540, sy + shh / 2); c.rotate(-0.04); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 24; c.shadowOffsetY = 14; c.drawImage(img.sign, -sw / 2, -shh / 2, sw, shh); c.shadowColor = 'transparent';
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) { var im = img.dumpling, w = 220, h = im.height * w / im.width; c.save(); c.translate(q[0] * (sw / 2 - 30), q[1] * (shh / 2 - 6)); c.rotate(q[0] * q[1] * 0.5 + j * 0.2); c.drawImage(im, -w / 2, -h / 2, w, h);
-        for (var k = -1; k <= 1; k++) c.drawImage(img.head, k * 52 - 18, -h * 0.28 - 18 + Math.abs(k) * 12, 36, 36); c.restore(); });
-      c.restore(); cutAt(c, 'chef', 820, H * 0.33, 620);
-    } else if (D.rev === 'shop') { fullBg(c, 'rev_shop', 1, 0, H * 0.02); cutAt(c, 'chef', 860, H * 0.44, 400); }
+    } else if (p === 'flip') { fullBg(c, 'shop', 1.1, 540, 0); cutAt(c, 'rev_flip', 540, H * 0.07, 980); }
+    else if (p === 'r2b') { fullBg(c, 'shop', 1.1, 540, 0); dim(c, 0.15); cutAt(c, 'r2b', 540, H * 0.005, 800); }
+    else if (p === 'r2c') { fullBg(c, 'shop', 1.1, 540, 0); cutAt(c, 'r2c', 540, H * 0.1, 1040); }
+    else if (p === 'hedgehog') { fullBg(c, 'kitchen', 1, 0, 0, -H * 0.2); cutAt(c, 'rev_hedgehog', 540, H * 0.3, 980); cutAt(c, 'chef', 960, H * 0.02, 440); }
+    else if (p === 'stool' || p === 'r4c') { fullBg(c, 'bg_stool', 1, 0, 0); dim(c, 0.35); var sh2 = c.createRadialGradient(540, H * 0.73, 10, 540, H * 0.73, 330); sh2.addColorStop(0, 'rgba(0,0,0,.55)'); sh2.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = sh2; c.fillRect(200, H * 0.64, 680, 200); cutAt(c, p === 'stool' ? 'rev_stool' : 'r4c', 540, p === 'stool' ? H * 0.03 : H * 0.05, p === 'stool' ? 700 : 760); }
+    else if (p === 'r4b') { fullBg(c, 't4', 1, 0, 0); dim(c, 0.3); im = img.r4b; w = 600; h = im.height * w / im.width; c.save(); c.translate(360, -50); c.rotate(RM ? 0.04 : Math.sin(u / 560) * 0.13); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 30; c.shadowOffsetY = 18; c.drawImage(im, -w / 2, 0, w, h); c.restore(); }
+    else if (p === 'screws') { fullBg(c, 'shop', 1.1, 540, 0); cutAt(c, 'cust', 640, H * 0.1, 860); if (r.mosaic) shards(c, img.rev_screws, null, 430, H * 0.43, 700, 0.3); else cutAt(c, 'rev_screws', 430, H * 0.43, 700); }
+    else if (p === 'sign') {
+      var V = tgView(TG.sign, 1), C0 = vx(V, [594, 1200]), sw = 860 * V.s, shh = img.sign.height * sw / img.sign.width; c.save(); c.translate(0, -H * 0.2); drawPhoto(c, TG.sign, V); c.restore();
+      c.save(); c.translate(C0.x, C0.y - H * 0.2); c.rotate(r.spin ? (RM ? 0.5 : u / 240) : -0.02); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 24; c.shadowOffsetY = 14; c.drawImage(img.sign, -sw / 2, -shh / 2, sw, shh); c.shadowColor = 'transparent';
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) { var i2 = img.dumpling, w2 = 230, h2 = i2.height * w2 / i2.width; c.save(); c.translate(q[0] * (sw / 2 - 30), q[1] * (shh / 2 - 6)); c.rotate(q[0] * q[1] * 0.5 + j * 0.2); c.drawImage(i2, -w2 / 2, -h2 / 2, w2, h2);
+        for (var k2 = -1; k2 <= 1; k2 += 2) c.drawImage(img.head, k2 * 42 - 18, -h2 * 0.1 - 18, 36, 36); c.restore(); });
+      c.restore(); cutAt(c, 'chef', 800, H * 0.5, 600);
+    } else if (p === 'r7a' || p === 'r7b' || p === 'r7c') { if (p === 'r7a') { c.save(); c.translate(0, -H * 0.2); fullBg(c, p, 1.25, 540, H * 0.9); c.restore(); } else fullBg(c, p, 1, 0, 0); cutAt(c, 'chef', 880, H * 0.5, 380); }
     c.restore();
     var fl = 1 - u / 180; if (fl > 0 && !RM) { c.fillStyle = 'rgba(255,252,240,' + fl + ')'; c.fillRect(0, 0, W, H); }
   }
-  var KAN = ['一', '二', '三', '四', '五', '六', '七'];
+  function sayLine(L) { return T(L[0][0] + '「' + L[1] + '」', L[0][1] + ': "' + L[2] + '"'); }
   function showReveal() {
     rv.shown = true; st = 'REVEAL'; nativeScreen('result'); bgmLayer(0);
-    var D = STG[S], big = $('r-big'), shut = game ? game.closed : 1, line = D.rline0 && !shut ? D.rline0 : D.rline;
-    $('r-head').textContent = T(D.no[0], D.no[1]); $('r-dish').textContent = T(D.made[0], D.made[1]); big.textContent = ''; big.className = ''; $('r-label').textContent = ''; $('r-rank').textContent = ''; $('r-promo').textContent = '';
-    $('r-line').textContent = T(D.rwho[0] + '「' + line[0] + '」', D.rwho[1] + ': "' + line[1] + '"');
+    var D = STG[S], r = rv.r, big = $('r-big');
+    $('r-head').textContent = T(D.no[0] + '「' + D.dish[0] + '」', D.no[1] + ': ' + D.dish[1]); $('r-dish').textContent = T(r.made[0], r.made[1]); big.textContent = ''; big.className = ''; $('r-label').textContent = ''; $('r-rank').textContent = ''; $('r-promo').textContent = '';
+    $('r-line').textContent = r.lines.map(sayLine).join('\n');
     var cnt = {}; sceneGags.forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; });
-    setStat(sceneGags.length ? Object.keys(cnt).map(function (id) { return T(GAGS[id].name[0] + (cnt[id] > 1 ? ' ×' + cnt[id] : ''), GAGS[id].name[1] + (cnt[id] > 1 ? ' ×' + cnt[id] : '')); }) : [T('事件なし。……つまらん', 'No incidents. ...Boring.')]);
+    var res = sceneRes.t && sceneRes.l ? T('締めすぎ + ゆるい', 'Over-tight + loose') : sceneRes.t ? T('締めすぎ', 'Over-tight') : sceneRes.l ? T('ゆるい', 'Loose') : T('ちょうど', 'Just right');
+    setStat([T('締め具合: ', 'Tightness: ') + res].concat(Object.keys(cnt).map(function (id) { return T('事件: ' + GAGS[id].name[0], 'Incident: ' + GAGS[id].name[1]) + (cnt[id] > 1 ? ' ×' + cnt[id] : ''); })));
     var last = S >= STG.length - 1, nb = $('b-next'), ab = $('b-again');
     nb.textContent = last ? T('おしまい', 'The end') : T('次の注文', 'Next order'); nb.onclick = function () { if (last) openEnd(); else openCard(S + 1); };
-    ab.hidden = false; ab.textContent = T('もう一回', 'Again'); $('b-board2').textContent = T('事件簿', 'Incidents'); $('b-shop2').hidden = true; $('b-share').textContent = T('シェア', 'Share');
-    shareText = T('ドリル飯店「' + D.made[0] + '」ができた。' + (sceneGags.length ? '事件: ' + Object.keys(cnt).map(function (id) { return GAGS[id].name[0]; }).join('・') : ''), 'Drill Diner: made "' + D.made[1] + '".' + (sceneGags.length ? ' Incidents: ' + Object.keys(cnt).map(function (id) { return GAGS[id].name[1]; }).join(', ') : ''));
-    resEl.classList.add('on'); voice(D.rwho[0] === '大将' ? 'rank3' : 'rank2');
+    ab.hidden = false; ab.textContent = T('もう一回', 'Again'); $('b-board2').textContent = T('事件図鑑', 'Incidents'); $('b-shop2').hidden = true; $('b-share').textContent = T('シェア', 'Share');
+    shareText = T('ドリル飯店「' + r.made[0] + '」ができた。' + (sceneGags.length ? '事件: ' + Object.keys(cnt).map(function (id) { return GAGS[id].name[0]; }).join('・') : ''), 'Drill Diner: made "' + r.made[1] + '".' + (sceneGags.length ? ' Incidents: ' + Object.keys(cnt).map(function (id) { return GAGS[id].name[1]; }).join(', ') : ''));
+    resEl.classList.add('on'); voice(r.lines[0][0] === W_CHEF ? 'rank3' : 'rank2');
   }
+  // ---- おしまい: 選んだ 結末・事件図鑑の 埋まり具合・崩れた所への ひと言。図鑑を 全部 埋めると 大将が 初めて 笑う ----
+  var ENDN = { A: ['地面に 留めた', 'Bolted to the ground'], B: ['餃子の 具に なった', 'Became the filling'], C: ['読めなかった ことに した', 'Never read the notice'] }, endPic = null;
   function openEnd() {
-    audioOn(); haptic('ui'); st = 'CARD'; cardEnd = true; resEl.classList.remove('on'); drawBg(); nativeScreen('title');
-    var seen = GAG_IDS.filter(function (id) { return STORY.gags[id]; }).length;
-    $('c-no').textContent = T('おしまい', 'The End'); $('c-dish').textContent = T('ドリル飯店、明日も 営業', 'Drill Diner opens tomorrow');
-    $('c-tool').textContent = ''; $('c-who').textContent = T('大将', 'Chef'); $('c-line').textContent = T('……明日は 何を 留める', '...What do we screw tomorrow?');
-    $('c-how').textContent = T('事件簿 ' + seen + ' / ' + GAG_IDS.length + '。見ていない 事件は わざと 失敗すると 起きる', 'Incidents seen: ' + seen + ' / ' + GAG_IDS.length + '. Fail on purpose to find the rest.'); $('c-goal').textContent = '';
+    audioOn(); haptic('ui'); st = 'CARD'; cardEnd = true; resEl.classList.remove('on'); nativeScreen('title');
+    var seen = seenN(), full = seen >= GAG_IDS.length, R = STORY.run, e = R.ch[6] || 'A', f = R.fell || [], ne = ['A', 'B', 'C'].filter(function (k) { return STORY.ends[k]; }).length, line;
+    if (full) { STORY.hid = true; saveStory(); }
+    line = full ? ['……ゆるんだわ', '...I\'ve loosened up.'] : f.length === 1 ? ['……' + PTN[f[0]][0] + 'は 明日 留める', '...We\'ll fasten the ' + PTN[f[0]][1].toLowerCase() + ' tomorrow.'] : f.length > 1 ? ['……明日も 留めるもんが あるな', '...Plenty left to fasten tomorrow.'] : ['……明日は 何を 留める', '...What do we fasten tomorrow?'];
+    endPic = { pic: 'r7' + e.toLowerCase(), smile: full, t0: now() }; drawBg();
+    $('c-no').textContent = full ? T('隠し おしまい', 'The Hidden End') : T('おしまい', 'The End'); $('c-dish').textContent = full ? T('大将が 初めて 笑った', 'The chef smiled for the first time') : T('ドリル飯店、明日も 営業', 'Drill Diner opens tomorrow');
+    $('c-tool').textContent = ''; $('c-who').textContent = T('大将', 'Chef'); $('c-line').textContent = T(line[0], line[1]);
+    $('c-how').textContent = T('結末「' + ENDN[e][0] + '」(' + ne + ' / 3)　事件図鑑 ' + seen + ' / ' + GAG_IDS.length, 'Ending: ' + ENDN[e][1] + ' (' + ne + '/3)  ·  Incidents ' + seen + '/' + GAG_IDS.length);
+    $('c-goal').textContent = full ? '' : T('別の 相手を 選ぶ・わざと 失敗する と 図鑑が 埋まる', 'Pick other targets and fail on purpose to fill the book.');
     $('c-go').textContent = T('最初から', 'From the top'); $('c-back').textContent = T('題名へ', 'Title');
     cardEl.classList.add('on'); play('gong'); voice('rank1');
   }
+  function drawEnd(tn) {
+    var c = fx, u = tn - endPic.t0; fullBg(c, endPic.pic, 1, 0, 0); dim(c, 0.25);
+    var n = endPic.smile ? 'chef_smile' : 'chef', a = ease(u / 500); cutAt(c, n, 540, lerp(H * 0.2, H * 0.1, a), 760);
+  }
   // ---- 題名・注文(伝票)----
   function fillTitle() {
-    var seen = GAG_IDS.filter(function (id) { return STORY.gags[id]; }).length, D = STG[S];
+    var seen = seenN(), D = STG[S];
     $('rank').hidden = true;
-    titleEl.querySelector('p').textContent = STORY.at || STORY.fin ? T('次の注文　' + D.no[0] + '「' + D.dish[0] + '」　事件簿 ' + seen + ' / ' + GAG_IDS.length, 'Next order: ' + D.dish[1] + '  ·  Incidents ' + seen + '/' + GAG_IDS.length) : T('大将は 何でも「ネジで 留めとけ」と言う', 'The chef says one thing: "Screw it."');
+    titleEl.querySelector('p').textContent = STORY.at || STORY.fin ? T('次の注文　' + D.no[0] + '「' + D.dish[0] + '」　事件図鑑 ' + seen + ' / ' + GAG_IDS.length, 'Next order: ' + D.dish[1] + '  ·  Incidents ' + seen + '/' + GAG_IDS.length) : T('大将は 何でも「ネジで 留めとけ」と言う', 'The chef says one thing: "Screw it down."');
     $('b-in').textContent = STORY.at ? T('続きから', 'Continue') : T('店を 開ける', 'Open the shop');
-    $('b-board').textContent = T('事件簿', 'Incidents'); $('b-set').textContent = T('設定', 'Settings'); $('b-shop').textContent = T('最初から', 'From the top'); $('b-shop').hidden = !STORY.at;
+    $('b-board').textContent = T('事件図鑑', 'Incidents'); $('b-set').textContent = T('設定', 'Settings'); $('b-shop').textContent = T('最初から', 'From the top'); $('b-shop').hidden = !STORY.at;
   }
+  function restart() { STORY.at = 0; STORY.run = newRun(); saveStory(); }
   function toTitle() {
-    PREP = null; st = 'TITLE'; nativeScreen('title'); mini = null; game = new G.Game(1); vis = {}; vis[0] = { inT: -1000 }; tray = []; boil = null; endKind = null; S = STORY.at; gag = null; gagQ = null; spinCss(0, 0);
+    PREP = null; st = 'TITLE'; nativeScreen('title'); mini = null; task = null; choice = null; endPic = null; game = new G.Game(1); vis = {}; vis[0] = { inT: -1000 }; tray = []; boil = null; endKind = null; S = STORY.at; gag = null; gagQ = null; spinCss(0, 0);
     resEl.classList.remove('on'); cardEl.classList.remove('on'); titleEl.classList.remove('off'); startEl.classList.remove('off'); hintEl.classList.remove('on'); bossEl.classList.remove('on');
     SET_MODE_STAGE = null; setMode(); fillTitle(); drawBg(); bgmLayer(0); bgmSong('drill');
   }
   var cardEl = $('card'), cardEnd = false;
   function openCard(i) {
-    audioOn(); haptic('ui'); bookOpen(false); cardEnd = false; S = i;
-    st = 'CARD'; nativeScreen('title'); mini = null; game = new G.Game(1, STG[i].cfg); vis = {}; vis[0] = { inT: -1000 }; drill.away = 0; endKind = null; tray = []; boil = null;
-    resEl.classList.remove('on'); titleEl.classList.add('off'); startEl.classList.add('off'); bossEl.classList.remove('on'); drawBg();
+    audioOn(); haptic('ui'); bookOpen(false); cardEnd = false; endPic = null; S = i; if (i === 0 && STORY.run.res.length) STORY.run = newRun();
+    st = 'CARD'; nativeScreen('title'); mini = null; task = null; choice = null; gag = null; gagQ = null; game = new G.Game(1, STG[i].cfg); vis = {}; vis[0] = { inT: -1000 }; drill.away = 0; endKind = null; tray = []; boil = null;
+    resEl.classList.remove('on'); titleEl.classList.add('off'); startEl.classList.add('off'); bossEl.classList.remove('on'); hintEl.classList.remove('on'); drawBg();
     var D = STG[i];
     $('c-no').textContent = T(D.no[0], D.no[1]); $('c-dish').textContent = T(D.dish[0], D.dish[1]); $('c-tool').textContent = '';
     $('c-who').textContent = T(D.who[0], D.who[1]); $('c-line').textContent = T(D.line[0], D.line[1]);
     $('c-how').textContent = D.how ? T(D.how[0], D.how[1]) : ''; $('c-goal').textContent = '';
-    $('c-go').textContent = T(D.take[0], D.take[1]); $('c-back').textContent = T('もどる', 'Back');
+    $('c-go').textContent = T(TAKE[0], TAKE[1]); $('c-back').textContent = T('もどる', 'Back');
     if (D.voice) voice(D.voice); else play('boss');
     cardEl.classList.add('on'); $('c-go').focus({ preventScroll: true });
   }
-  // ---- 事件簿(前の 店の 札を 使う): 6 つの 事件(見た回数)+ 7 つの できた物 ----
+  // ---- 事件図鑑(前の 店の 札を 使う): 事件 15(見た回数。つながりの 事件は 原因の 場面)+ 結末 3 ----
   function bookOpen(on) {
     if (!on) { shopEl.classList.remove('on'); return; }
-    audioOn(); haptic('ui'); var seen = GAG_IDS.filter(function (id) { return STORY.gags[id]; }).length, made = STG.filter(function (D, j) { return STORY.made[j]; }).length;
-    $('p-title').textContent = T('事件簿', 'Incidents'); $('p-chips').textContent = T('事件 ' + seen + ' / ' + GAG_IDS.length + '　できた物 ' + made + ' / ' + STG.length, 'Incidents ' + seen + '/' + GAG_IDS.length + '  ·  Made ' + made + '/' + STG.length); $('p-close').textContent = T('閉じる', 'Close');
+    audioOn(); haptic('ui'); var seen = seenN(), ne = ['A', 'B', 'C'].filter(function (k) { return STORY.ends[k]; }).length;
+    $('p-title').textContent = T('事件図鑑', 'Incident Book'); $('p-chips').textContent = T('事件 ' + seen + ' / ' + GAG_IDS.length + '　結末 ' + ne + ' / 3', 'Incidents ' + seen + '/' + GAG_IDS.length + '  ·  Endings ' + ne + '/3'); $('p-close').textContent = T('閉じる', 'Close');
     var rows = $('p-rows'); rows.innerHTML = '';
-    function row(name, desc, right) { var r2 = document.createElement('div'); r2.className = 'prow'; var l = document.createElement('div'); l.className = 'pl'; var n = document.createElement('div'); n.className = 'pn'; n.textContent = name; var d = document.createElement('div'); d.className = 'pd'; d.textContent = desc; l.appendChild(n); l.appendChild(d);
+    function row(name, desc, right, cls) { var r2 = document.createElement('div'); r2.className = 'prow' + (cls ? ' ' + cls : ''); var l = document.createElement('div'); l.className = 'pl'; var n = document.createElement('div'); n.className = 'pn'; n.textContent = name; var d = document.createElement('div'); d.className = 'pd'; d.textContent = desc; l.appendChild(n); l.appendChild(d);
       var rt = document.createElement('span'); rt.className = 'pc'; rt.textContent = right; r2.appendChild(l); r2.appendChild(rt); rows.appendChild(r2); }
-    GAG_IDS.forEach(function (id) { var G2 = GAGS[id], n = STORY.gags[id] || 0; row(n ? T(G2.name[0], G2.name[1]) : '？？？', n ? T(G2.desc[0], G2.desc[1]) : (G2.k === 'tight' ? T('締めすぎると 起きる', 'Happens when you over-tighten') : T('ゆるいと 起きる', 'Happens when a screw is loose')), n ? '×' + n : ''); });
-    STG.forEach(function (D, j) { row(STORY.made[j] ? T(D.made[0], D.made[1]) : '？？？', T(D.no[0] + '「' + D.dish[0] + '」', D.dish[1]), STORY.made[j] ? T('済', '✓') : ''); });
+    GAG_IDS.forEach(function (id) { var G2 = GAGS[id], n = STORY.gags[id] || 0, hint = G2.k === 'tight' ? T('締めすぎると 起きる', 'Happens when you over-tighten') : G2.k === 'loose' ? T('ゆるいと 起きる', 'Happens when a screw is left loose') : G2.k === 'six' ? T('ある 場面が ゆるいと 起きる', 'Happens when one particular scene is left loose') : T('前の 場面の せいで あとで 起きる', 'A consequence of an earlier scene');
+      row(n ? T(G2.name[0], G2.name[1]) : '？？？', n ? T(G2.desc[0], G2.desc[1]) + (G2.cause ? T('　原因: ' + G2.cause[0], '  Cause: ' + G2.cause[1]) : '') : hint, n ? '×' + n : '', 'gag'); });
+    ['A', 'B', 'C'].forEach(function (k) { row(STORY.ends[k] ? T('結末「' + ENDN[k][0] + '」', 'Ending: ' + ENDN[k][1]) : T('結末 ？？？', 'Ending ???'), T('其の七の 最後に 選ぶ', 'Chosen at the end of Part 7'), STORY.ends[k] ? T('済', '✓') : '', 'end'); });
+    if (STORY.hid) row(T('隠し おしまい', 'The Hidden End'), T('大将「……ゆるんだわ」', 'Chef: "...I\'ve loosened up."'), T('済', '✓'), 'end');
     shopEl.classList.add('on'); $('p-close').focus({ preventScroll: true });
   }
-  $('c-go').addEventListener('click', function () { if (cardEnd) { cardEl.classList.remove('on'); STORY.at = 0; saveStory(); openCard(0); } else clockIn(); });
+  $('c-go').addEventListener('click', function () { if (cardEnd) { cardEl.classList.remove('on'); restart(); openCard(0); } else clockIn(); });
   $('c-back').addEventListener('click', function () { haptic('ui'); toTitle(); });
 
   function clockIn() {
@@ -901,18 +1311,8 @@
     runs++; seed = +(Q.get('seed') || 0) || (Math.floor(Math.random() * 1e9) + 1);
     T0 = now(); parts = []; pops = []; combo = 0; sparks = []; BGM.fever = 0; heatT = coolT = -1e9; leaving = []; stains = []; tray = []; boil = null; endKind = null; mini = null; hiFlash = -1e9;
     cardEl.classList.remove('on'); resEl.classList.remove('on'); startEl.classList.add('off'); titleEl.classList.add('off'); bossEl.classList.remove('on'); bgmLayer(0);
-    var D = STG[S]; PREP = null; bgmSong(D.song || 'drill'); gagQ = null; gag = null; sceneGags = []; spinCss(0, 0); run = { chips: 0, heat: 0, maxCombo: 0, gold: 0, usedGold: SHOP.goldNext > 0 };
-    if (D.how) { hintEl.firstChild.textContent = T(D.how[0], D.how[1]); hintEl.classList.add('on'); }
-    if (D.kind === 'drill') {
-      SET_MODE_STAGE = D.mode || null; setMode();
-      game = new G.Game(seed, stageCfg(D)); game.baseGoldK = game.cfg.goldK || 1; if (run.usedGold) { SHOP.goldNext--; saveShop(); }
-      vis = {}; vis[0] = { inT: now() - 1000 }; tossT = D.id === 'finale' ? now() : -1e9;
-      drill.away = 0; drill.gearK.t = 0; drill.gearK.x = 0; drill.rpm = 0; sq.t = 1; sq.x = 1;
-      st = 'PLAY'; menuHung = false; if (game.gear() > 1) { drill.gearK.t = 1; hiFlash = now() + 300; play('gear'); }
-    } else {
-      mini = SCN[D.kind].start(seed, D); st = 'MINI';
-    }
-    drawBg(); nativeScreen('play');
+    var D = STG[S]; PREP = null; bgmSong(D.song || 'drill'); gagQ = null; gag = null; spinCss(0, 0); run = { chips: 0, heat: 0, maxCombo: 0, gold: 0, usedGold: false };
+    nativeScreen('play'); startScene(now());
   }
   function finish(kind) {
     endKind = kind; endT = now(); hintEl.classList.remove('on'); drillSound(0, 0, 1);
@@ -1029,7 +1429,7 @@
     else { SHOP[it.k + 'Own'] = lv + 1; SHOP[it.k] = lv + 1; }
     saveShop(); buildSettings(); if (it.k === 'color') rebakeDrill(); play('promo'); haptic('promo'); shopText(); if (it.k === 'look') drawBg();
   }
-  $('b-shop').addEventListener('click', function () { haptic('ui'); STORY.at = 0; saveStory(); openCard(0); });     // 16 回目: 店 → 最初から
+  $('b-shop').addEventListener('click', function () { haptic('ui'); restart(); openCard(0); });     // 16 回目: 店 → 最初から
   $('p-close').addEventListener('click', function () { haptic('ui'); bookOpen(false); });
   shopEl.addEventListener('pointerdown', function (e) { if (e.target === shopEl) bookOpen(false); });
 
@@ -1107,6 +1507,7 @@
   function release(t) { audioOn(); if (st !== 'PLAY') return; handle(game.input(t - T0, false)); }
   var kPtr = {};            // 五品目(かんな)だけ 指 2 本を 見る
   cFx.addEventListener('pointerdown', function (e) { if (st === 'MINI' && mini.kind === 'kanna') { e.preventDefault(); try { cFx.setPointerCapture(e.pointerId); } catch (x) {} kPtr[e.pointerId] = 1; kannaDown(evT(e), e.pointerId, stageXY(e), e.pointerType === 'mouse'); return; }
+    if (st === 'CHOICE') { e.preventDefault(); choiceTap(stageXY(e)); return; }
     if (ptrId != null) return; ptrId = e.pointerId; try { cFx.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); if (st === 'MINI') miniDown(evT(e), stageXY(e)); else press(evT(e)); });
   cFx.addEventListener('pointermove', function (e) { if (kPtr[e.pointerId] && st === 'MINI' && mini.kind === 'kanna') { kannaMove(evT(e), e.pointerId, stageXY(e)); return; } if (e.pointerId !== ptrId || st !== 'MINI') return; var es = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; (es.length ? es : [e]).forEach(function (ce) { miniMove(fake != null ? fake : (ce.timeStamp > 0 ? ce.timeStamp : performance.now()), stageXY(ce)); }); });
   function up(e) { if (kPtr[e.pointerId]) { delete kPtr[e.pointerId]; if (st === 'MINI' && mini.kind === 'kanna') kannaUp(evT(e), e.pointerId); return; } if (e.pointerId !== ptrId) return; ptrId = null; if (st === 'MINI') miniUp(evT(e), stageXY(e)); else release(evT(e)); }
@@ -1130,14 +1531,17 @@
     if (st === 'MINI_END' && tn - endT > 1600) showResult();
     if (gagQ && (st === 'PLAY' || st === 'STORYEND') && tn >= gagQ.at) startGag(tn);
     if (st === 'GAG' && tn - gag.t0 >= gag.dur) endGag(tn);
-    if (st === 'STORYEND' && !gagQ && tn - endT > 650) startReveal(tn);
+    if (st === 'STORYEND' && !gagQ && tn - endT > 650) taskDone(tn);
+    if (st === 'CHOICE' && choice.pick && tn - choice.pt > 700) nextStep(tn);
     if (st === 'REVEAL' && !rv.shown && tn - rv.t0 > 700) showReveal();
     sx(fx); fx.clearRect(0, 0, W, H);
-    if (st === 'CARD' && cardEnd) { /* 予約票: 店の写真だけ */ }
+    if (st === 'CARD' && cardEnd) { if (endPic) drawEnd(tn); }
+    else if (st === 'CARD') { /* 伝票: その場面の 写真だけ */ }
+    else if (st === 'CHOICE') drawChoice(tn);
     else if (mini && st !== 'TITLE') { if (PREP && st === 'MINI' && STG[S].kind === 'prep' && PREP.nextT && tn >= PREP.nextT) { PREP.nextT = 0; prepNext(); } SCN[mini.kind].frame(tn, dt); }
     else if (st === 'GAG') drawGag(tn, dt);
     else if (st === 'REVEAL') drawReveal(tn);
-    else if (st === 'BOIL' || (st === 'RESULT' && boil)) drawBoil(tn, dt); else drawBench(tn, dt);
+    else if (st === 'BOIL' || (st === 'RESULT' && boil)) drawBoil(tn, dt); else drawPlay(tn, dt);
     if (st === 'RESULT' || (st === 'REVEAL' && rv.shown)) { var g = fx.createLinearGradient(0, H * 0.35, 0, H); g.addColorStop(0, 'rgba(20,6,2,0)'); g.addColorStop(1, 'rgba(20,6,2,.55)'); fx.fillStyle = g; fx.fillRect(0, H * 0.35, W, H * 0.65); }
     bgmDuck(st === 'PLAY' && game && game.phase === 'drill' ? 0.4 : 1);
     if (NA) naBgm();
@@ -1201,12 +1605,7 @@
       if (FRONT) drawDrill(c, drill.x.x + jx + away * 900 + back * 0.25, drill.y.x + jy + back + away * 1600, 0.95 + 0.11 * nr);
       else drawDrillSide(c, drill.x.x + jx + DRL.ax * lf + away * 1500, drill.y.x + jy + DRL.ay * lf - away * 1700);
     }
-    // 粒
-    for (i = parts.length - 1; i >= 0; i--) {
-      var p = parts[i], a = (tn - p.t0) / p.life; if (a >= 1) { if (p.k === 'bit' && stains.length < 60) stains.push({ x: p.x, y: p.y, r: p.r, col: p.col }); parts.splice(i, 1); continue; }
-      if (p.k === 'flour') { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; var rr2 = p.r * (1 + a * 1.6), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, rr2); g.addColorStop(0, 'rgba(255,253,246,' + 0.5 * (1 - a) + ')'); g.addColorStop(1, 'rgba(255,253,246,0)'); c.fillStyle = g; c.fillRect(p.x - rr2, p.y - rr2, rr2 * 2, rr2 * 2); }
-      else { p.vy += 2400 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.fy && p.vy > 0) { p.y = p.fy; p.vx *= 0.8; p.vy = 0; } c.fillStyle = p.col; c.beginPath(); c.ellipse(p.x, p.y, p.r, p.r * 0.55, p.r * 1.7, 0, 7); c.fill(); c.fillStyle = 'rgba(60,30,10,.18)'; c.beginPath(); c.ellipse(p.x + 1, p.y + p.r * 0.2, p.r * 0.8, p.r * 0.3, p.r * 1.7, 0, 7); c.fill(); }
-    }
+    drawParts(c, tn, dt);
     drawPops(c, tn);
     if (st === 'PLAY' || st === 'WAIT' || st === 'OUT') drawHud(c, tn);
   }
@@ -1336,8 +1735,8 @@
     var D = STG[S], y = Math.round(H * 0.045) + 16, i;
     if (D.cfg && D.cfg.pieces) {            // 16 回目: 数字・時間の帯は 出さない。左 = 何の場面か / 右 = 残りの 餃子(白 = まだ・赤 = 済み)
       c.font = '900 40px ' + FONT_UI; c.textBaseline = 'middle'; c.textAlign = 'left';
-      var txt = T(D.no[0] + '　' + D.dish[0], D.dish[1]), tw = c.measureText(txt).width; pill(c, 54, y, tw + 52, 64); c.fillStyle = '#fff'; c.fillText(txt, 80, y + 33);
-      var n = D.cfg.pieces, got = game.done.length + game.tears;
+      var pn = task && task.pt ? '　' + task.n + '/4 ' + T(PTN[task.pt][0], PTN[task.pt][1]) : '', txt = T(D.no[0] + '　' + D.dish[0], D.dish[1]) + pn, tw = c.measureText(txt).width; pill(c, 54, y, tw + 52, 64); c.fillStyle = '#fff'; c.fillText(txt, 80, y + 33);
+      var n = game.cfg.pieces, got = game.done.length + game.tears;
       for (i = 0; i < n; i++) { var px = 1000 - (n - 1 - i) * 62, py = y + 32; c.fillStyle = i < got ? RED : 'rgba(28,12,6,.6)'; c.beginPath(); c.ellipse(px, py, 24, 18, 0, 0, 7); c.fill(); c.strokeStyle = i < got ? '#ffd8c8' : 'rgba(255,255,255,.75)'; c.lineWidth = 4; c.stroke(); }
       var ha0 = (tn - hiFlash) / 1400;
       if (ha0 >= 0 && ha0 < 1) { var sc0 = ha0 < 0.15 ? lerp(1.6, 1, ease(ha0 / 0.15)) : 1; c.save(); c.globalAlpha = ha0 < 0.75 ? 1 : 1 - (ha0 - 0.75) / 0.25; c.translate(540, H * 0.36); c.scale(sc0, sc0); c.rotate(-0.06);
@@ -2036,7 +2435,7 @@
   // ---- 起動 ----
   function loop() { frame(now()); requestAnimationFrame(loop); }
   window.addEventListener('resize', layout);
-  Promise.all(['shop', 'kitchen', 'dumpling', 'dumpling_open', 'hand', 'hand_thin', 'hand_torn', 'head', 'drill', 'screw', 'drill_side', 'hand_stapler', 'hand_cutter', 'bg_shumai', 'bg_noodle', 'wok_boil', 'hand_kanna', 'hand_caulk', 'hand_hammer', 'hand_saw', 'cucumber', 'ribs', 'crank_wheel', 'crank_body', 'crank_hand', 'roll', 'staple', 'tofu', 'ruler', 'wrapper', 'shumai_top', 'pork', 'board', 'negipile', 'noodle', 'cucumber_smash', 'pegboard', 'grade_S', 'grade_A', 'grade_B', 'grade_F', 'stapler_hand', 'grade_H', 'g_kou', 'g_soku', 'g_tei', 'board_cab', 'cabshreds', 'gwrap', 'fball', 'yaki', 'ebi', 'bg_pork', 'shop_noren', 'shop_lantern', 'drill_red', 'drill_black', 'drill_gold', 'chunk0', 'chunk1', 'chunk2', 'chunk3', 'chunk4', 'chunk5', 'chunk6', 'chunk7', 'chef', 'cust', 'rev_flip', 'rev_stool', 'rev_hedgehog', 'rev_screws', 'bg_plate', 'bg_stool', 'bg_front', 'rev_shop', 'sign'].map(function (n) { return load(n, 'assets/' + n + '.webp'); }).concat(document.fonts ? [
+  Promise.all(['shop', 'kitchen', 'dumpling', 'dumpling_open', 'hand', 'hand_thin', 'hand_torn', 'head', 'drill', 'screw', 'drill_side', 'hand_stapler', 'hand_cutter', 'bg_shumai', 'bg_noodle', 'wok_boil', 'hand_kanna', 'hand_caulk', 'hand_hammer', 'hand_saw', 'cucumber', 'ribs', 'crank_wheel', 'crank_body', 'crank_hand', 'roll', 'staple', 'tofu', 'ruler', 'wrapper', 'shumai_top', 'pork', 'board', 'negipile', 'noodle', 'cucumber_smash', 'pegboard', 'grade_S', 'grade_A', 'grade_B', 'grade_F', 'stapler_hand', 'grade_H', 'g_kou', 'g_soku', 'g_tei', 'board_cab', 'cabshreds', 'gwrap', 'fball', 'yaki', 'ebi', 'bg_pork', 'shop_noren', 'shop_lantern', 'drill_red', 'drill_black', 'drill_gold', 'chunk0', 'chunk1', 'chunk2', 'chunk3', 'chunk4', 'chunk5', 'chunk6', 'chunk7', 'chef', 'cust', 'rev_flip', 'rev_stool', 'rev_hedgehog', 'rev_screws', 'bg_plate', 'bg_stool', 'bg_front', 'rev_shop', 'sign', 't2', 't4', 't7', 'p_pillar', 'p_window', 'p_prop', 'p_roof', 'r2b', 'r2c', 'r4b', 'r4c', 'swing', 'chef_smile', 'gum', 'r7a', 'r7b', 'r7c', 'ceil', 'kekkai'].map(function (n) { return load(n, 'assets/' + n + '.webp'); }).concat(document.fonts ? [
       document.fonts.load('40px "Potta"', 'ドリル飯店ぴたっDrillDiner').catch(function () {}), document.fonts.load('40px "YujiSyuku"', '餃子麻婆豆腐').catch(function () {}),
       Promise.all(['500', '700', '900'].map(function (w) { return document.fonts.load(w + ' 40px "ZenKaku"', '餃子0123Aa'); })).catch(function () {})] : [])).then(function () {
     ['hand', 'hand_thin', 'hand_torn'].forEach(function (n) { spr[n] = bake(img[n], HS, 34, 30); }); rebakeDrill(); spr.drill_side = bake(img.drill_side, DRL_S.ds, 30, 34);
@@ -2054,7 +2453,7 @@
     get settings() { return SET; }, get S() { return S; }, set S(v) { S = v; }, get mini() { return mini; }, cutY: function () { return cutY(); }, smashC: function () { return smashC(); }, sawLine: function () { return sawLine(mini); }, get prog() { return PROG; }, openCard: openCard, boardOpen: boardOpen, toTitle: toTitle,
     tap: function (x, y) { miniDown(now(), { x: x, y: y }); }, kDown: function (id, x, y, mouse) { kannaDown(now(), id, { x: x, y: y }, !!mouse); }, kMove: function (id, x, y) { kannaMove(now(), id, { x: x, y: y }); }, kUp: function (id) { kannaUp(now(), id); }, crankC: function () { return crankC(); }, caulkC: function () { return caulkC(); }, move: function (x, y) { miniMove(now(), { x: x, y: y }); }, lift: function (x, y) { miniUp(now(), { x: x, y: y }); }, get bgm() { return { song: BGM.song, step: BGM.step, on: BGM.on, step: BGM.step, layer: BGM.layer, tempo: BGM.tempo, gain: bgmBus ? bgmBus.gain.value : null, sfxGain: sfx ? sfx.gain.value : null }; }, setOpen: setOpen,
     grade: function (g, x, y, why) { grade(g, x, y, why); }, get shop() { return SHOP; }, get run() { return run; }, shopOpen: function (on) { shopOpen(on); }, buy: function (i) { buy(SHOPI[i]); }, get PREP() { return PREP; }, prepNext: function () { prepNext(); }, get STG() { return STG; }, cutOff: CUTOFF, cutEnds: function (L) { return cutEnds(L); },   // 判定の札だけ 出す(見た目の検査用)
-    get story() { return STORY; }, get gag() { return gag; }, get gagQ() { return gagQ; }, startReveal: function () { startReveal(now()); }, openCard: openCard, bookOpen: bookOpen, get rv() { return rv; },
+    get story() { return STORY; }, get jolt() { return { x: J.x.x, y: J.y.x, r: J.r.x }; }, get task() { return task; }, get steps() { return steps; }, get si() { return si; }, get choice() { return choice; }, choose: function (k) { choose(k); }, zone: function (k) { return zoneScr(k); }, get sceneRes() { return sceneRes; }, get pcs() { return pcs; }, openEnd: function () { openEnd(); }, GAG_IDS: GAG_IDS, get TG() { return TG; }, get gag() { return gag; }, get gagQ() { return gagQ; }, startReveal: function () { startReveal(now()); }, openCard: openCard, bookOpen: bookOpen, get rv() { return rv; },
     render: RENDER, soundLog: soundLog, hapticLog: hapticLog, clockIn: clockIn, press: function () { press(now()); }, release: function () { release(now()); },
     setFake: function (t) { fake = t; lastT = t == null ? performance.now() : t; }, get fake() { return fake; },
     step: function (ms, each) { each = each || 16; for (var e = 0; e < ms - 1e-6; e += each) { fake += Math.min(each, ms - e); frame(fake); } },

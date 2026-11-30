@@ -17,7 +17,7 @@
   // 皮: ぴたっ = p0〜p1 / 触れてから tear まで沈めると 破れる
   var SKIN = { normal: { p0: 0.03, p1: 0.10, tear: 0.17 }, thin: { p0: 0.02, p1: 0.07, tear: 0.12 },
     easy: { p0: 0.025, p1: 0.13, tear: 0.20 }, ebi: { p0: 0.025, p1: 0.07, tear: 0.12 } };   // 11-27 餃子だけ版: easy = 一品目の はじめ(必ず 優が出る)/ ebi = エビ蒸し(透ける 薄皮・窓が 狭い)
-  var LEN = { S: 0.40, M: 0.60, L: 0.85, G: 0.60, R: 0.60 };   // G = 金ネジ(ぴたっで 閉めた 餃子が 2 コ分)/ R = 錆びネジ(皮に入ってから 重い)
+  var LEN = { S: 0.40, M: 0.60, L: 0.85, G: 0.60, R: 0.60, X: 1.5 };   // G = 金ネジ(ぴたっで 閉めた 餃子が 2 コ分)/ R = 錆びネジ(皮に入ってから 重い)
   var RUST = 0.6;
   // 時間で進む(店長が言う): 0 秒〜 ネジ 3 本 / 15 秒〜 注文が入って 4 本・長さが ばらばら / 30 秒〜 HI・5 本もある・薄皮がまじる
   var STAGES = [
@@ -38,6 +38,9 @@
   }
   // x まで沈めるのに 引いておく時間(x >= 0)。lk = 錆びネジの 重さ(0.6)
   function holdFor(x, len, gear, lk) { return contactMs(len, gear) + x / (V * gear * LOAD * (lk || 1) / 1000); }
+  // 17 回目(v3): 木 = 途中で 一度 止まる(フェイント)。f = { a: 始まる時刻, ms: 長さ, k: その間の 速さ }。引いた時間を 進んだ時間に 直す / 戻す
+  function warp(tau, f) { if (!f) return tau; return tau <= f.a ? tau : tau < f.a + f.ms ? f.a + (tau - f.a) * f.k : tau - f.ms * (1 - f.k); }
+  function unwarp(te, f) { if (!f) return te; return te <= f.a ? te : te < f.a + f.ms * f.k ? f.a + (te - f.a) / f.k : te + f.ms * (1 - f.k); }
   function grade(x, skin) { var s = SKIN[skin]; return x >= s.tear ? 'tear' : x < 0 ? 'loose' : (x >= s.p0 && x <= s.p1) ? 'perfect' : 'ok'; }
 
   // cfg = その面の決まり(省くと 前からの 45 秒の 1 本)。time / quota / tears / phases(上の STAGES と同じ形)
@@ -57,25 +60,29 @@
   Game.prototype._stageAt = function (t) { var e = this.firstT == null ? 0 : t - this.firstT, s = 0; for (var i = 0; i < this.P.length; i++) if (e >= this.P[i].from) s = i; return s; };
   Game.prototype._spawn = function (t) {
     var st = this.P[this._stageAt(t)], r = this.r, n = st.screws[Math.floor(r() * st.screws.length)], sc = [];
+    if (this.cfg.lastShort && this.n === this.cfg.pieces - 1) n--;      // v3: ネジ不足(最後の 1 本は ガム)
     var easy = this.cfg.easyFirst && this.n < this.cfg.easyFirst, gold = this.cfg.goldP ? this.cfg.goldP * (this.cfg.goldK || 1) : 0;
-    for (var i = 0; i < n; i++) { var k = easy ? 'M' : st.lens[Math.floor(r() * st.lens.length)]; if (!easy && gold && k !== 'R' && r() < gold) k = 'G'; sc.push({ len: LEN[k], kind: k, lk: k === 'R' ? RUST : 1, grade: null, x: -LEN[k] }); }
+    for (var i = 0; i < n; i++) { var k = easy ? 'M' : st.lens[Math.floor(r() * st.lens.length)]; if (!easy && gold && k !== 'R' && r() < gold) k = 'G'; sc.push({ len: LEN[k], kind: k, lk: k === 'R' ? RUST : 1, grade: null, x: -LEN[k], f: st.feint ? { a: contactMs(LEN[k], st.gear) * st.feint.at, ms: st.feint.ms, k: st.feint.k } : null }); }
     this.cur = { id: this.n++, screws: sc, i: 0, skin: easy ? 'easy' : st.skin || (r() < st.thin ? 'thin' : 'normal'), result: null, limitT: this.cfg.limit && this.firstT != null ? t + this.cfg.limit : null };
   };
   Game.prototype.gear = function () { return this.P[this.stage].gear; };
   // いまの(引いている途中の)ネジの x。引いていなければ 置いたままの値
   Game.prototype.depth = function (t) {
     var c = this.cur; if (!c) return 0; var s = c.screws[Math.min(c.i, c.screws.length - 1)];
-    if (this.phase === 'drill') return xAt(t - this.t0, s.len, this.g0, s.lk);
+    if (this.phase === 'drill') return xAt(warp(t - this.t0, s.f), s.len, this.g0, s.lk);
     return s.x;
   };
+  // いまの ネジを x まで 沈めるのに 引いておく 時間(x < 0 = 手前)。フェイント込み
+  Game.prototype.holdX = function (x) { var s = this.cur.screws[this.cur.i], g = this.gear(); return unwarp(x < 0 ? contactMs(s.len, g) + x * 1000 / (V * g) : holdFor(x, s.len, g, s.lk), s.f); };
+  Game.prototype.feinting = function (t) { if (this.phase !== 'drill') return false; var f = this.cur.screws[this.cur.i].f, tau = t - this.t0; return !!f && tau >= f.a && tau < f.a + f.ms; };
   Game.prototype._start = function (t, out) {
     if (this.firstT == null) { this.firstT = t; this.endT = t + this.TIME; if (this.cfg.limit) this.cur.limitT = t + this.cfg.limit; }
     this.phase = 'drill'; this.t0 = t; this.g0 = this.gear(); this.fresh = false; this.pulls++;
-    var s = this.cur.screws[this.cur.i]; this.tearT = t + holdFor(SKIN[this.cur.skin].tear, s.len, this.g0, s.lk);
+    var s = this.cur.screws[this.cur.i]; this.tearT = t + unwarp(holdFor(SKIN[this.cur.skin].tear, s.len, this.g0, s.lk), s.f);
     out.push({ type: 'start', t: t, screw: this.cur.i });
   };
   Game.prototype._judge = function (t, out) {
-    var c = this.cur, s = c.screws[c.i], x = xAt(t - this.t0, s.len, this.g0, s.lk), g = grade(x, c.skin);
+    var c = this.cur, s = c.screws[c.i], x = xAt(warp(t - this.t0, s.f), s.len, this.g0, s.lk), g = grade(x, c.skin);
     s.grade = g; s.x = x; this.driven++; if (g === 'perfect') this.perfect++;
     this.log.push({ d: c.id, i: c.i, grade: g, x: x, hold: t - this.t0 });
     out.push({ type: 'judge', t: t, grade: g, x: x, screw: c.i, d: c.id });
